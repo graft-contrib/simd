@@ -1,0 +1,1507 @@
+///|
+fn zero_lit(prefix : String) -> @elab.Quote {
+  match prefix {
+    "f32x4" => @graft.quote! { 0.0F }
+    "f64x2" => @graft.quote! { 0.0 }
+    "i8x16" => @graft.quote! { b'\x00' }
+    "i16x8" => @graft.quote! { 0U.to_uint16() }
+    "i32x4" => @graft.quote! { 0U }
+    "i64x2" => @graft.quote! { 0UL }
+    _ => @graft.quote! { 0 }
+  }
+}
+
+///|
+fn one_lit(prefix : String) -> @elab.Quote {
+  match prefix {
+    "f32x4" => @graft.quote! { 1.0F }
+    "f64x2" => @graft.quote! { 1.0 }
+    _ => @graft.quote! { 1 }
+  }
+}
+
+///|
+fn splat_conv(
+  prefix : String,
+  kind : String,
+  expr_name : String,
+) -> @elab.Quote {
+  let e_id = id(expr_name)
+  match (prefix, kind) {
+    ("i8x16", "s") => @graft.quote! { $e_id.to_byte() }
+    ("i16x8", "s") => @graft.quote! { $e_id.reinterpret_as_uint16() }
+    ("i32x4", "s") => @graft.quote! { $e_id.reinterpret_as_uint() }
+    ("i64x2", "s") => @graft.quote! { $e_id.reinterpret_as_uint64() }
+    _ => @graft.quote! { $e_id }
+  }
+}
+
+///|
+fn extract_lane_expr(prefix : String, kind : String) -> @elab.Quote {
+  match (prefix, kind) {
+    ("f32x4", _) => {
+      let f = core_simd("f32x4_extract_lane")
+      @graft.quote! { $f(self.raw, i) }
+    }
+    ("f64x2", _) => {
+      let f = core_simd("f64x2_extract_lane")
+      @graft.quote! { $f(self.raw, i) }
+    }
+    ("i8x16", "s") => {
+      let f = core_simd("i8x16_extract_lane_s")
+      @graft.quote! { $f(self.raw, i).reinterpret_as_int() }
+    }
+    ("i8x16", "u") => {
+      let f = core_simd("i8x16_extract_lane_u")
+      @graft.quote! { $f(self.raw, i).to_byte() }
+    }
+    ("i16x8", "s") => {
+      let f = core_simd("i16x8_extract_lane_s")
+      @graft.quote! { Int16::from_int($f(self.raw, i).reinterpret_as_int()) }
+    }
+    ("i16x8", "u") => {
+      let f = core_simd("i16x8_extract_lane_u")
+      @graft.quote! { $f(self.raw, i).to_uint16() }
+    }
+    ("i32x4", "s") => {
+      let f = core_simd("i32x4_extract_lane")
+      @graft.quote! { $f(self.raw, i).reinterpret_as_int() }
+    }
+    ("i32x4", "u") => {
+      let f = core_simd("i32x4_extract_lane")
+      @graft.quote! { $f(self.raw, i) }
+    }
+    ("i64x2", "s") => {
+      let f = core_simd("i64x2_extract_lane")
+      @graft.quote! { $f(self.raw, i).reinterpret_as_int64() }
+    }
+    ("i64x2", "u") => {
+      let f = core_simd("i64x2_extract_lane")
+      @graft.quote! { $f(self.raw, i) }
+    }
+    _ => {
+      let f = core_simd("\{prefix}_extract_lane")
+      @graft.quote! { $f(self.raw, i) }
+    }
+  }
+}
+
+///|
+fn replace_lane_expr(prefix : String, kind : String) -> @elab.Quote {
+  match (prefix, kind) {
+    ("f32x4", _) => {
+      let f = core_simd("f32x4_replace_lane")
+      @graft.quote! { $f(self.raw, v, i) }
+    }
+    ("f64x2", _) => {
+      let f = core_simd("f64x2_replace_lane")
+      @graft.quote! { $f(self.raw, v, i) }
+    }
+    ("i8x16", "s") => {
+      let f = core_simd("i8x16_replace_lane")
+      @graft.quote! { $f(self.raw, v.reinterpret_as_uint(), i) }
+    }
+    ("i8x16", "u") => {
+      let f = core_simd("i8x16_replace_lane")
+      @graft.quote! { $f(self.raw, v.to_uint(), i) }
+    }
+    ("i16x8", "s") => {
+      let f = core_simd("i16x8_replace_lane")
+      @graft.quote! { $f(self.raw, v.reinterpret_as_uint16().to_uint(), i) }
+    }
+    ("i16x8", "u") => {
+      let f = core_simd("i16x8_replace_lane")
+      @graft.quote! { $f(self.raw, v.to_uint(), i) }
+    }
+    ("i32x4", "s") => {
+      let f = core_simd("i32x4_replace_lane")
+      @graft.quote! { $f(self.raw, v.reinterpret_as_uint(), i) }
+    }
+    ("i32x4", "u") => {
+      let f = core_simd("i32x4_replace_lane")
+      @graft.quote! { $f(self.raw, v, i) }
+    }
+    ("i64x2", "s") => {
+      let f = core_simd("i64x2_replace_lane")
+      @graft.quote! { $f(self.raw, v.reinterpret_as_uint64(), i) }
+    }
+    ("i64x2", "u") => {
+      let f = core_simd("i64x2_replace_lane")
+      @graft.quote! { $f(self.raw, v, i) }
+    }
+    _ => {
+      let f = core_simd("\{prefix}_replace_lane")
+      @graft.quote! { $f(self.raw, v, i) }
+    }
+  }
+}
+
+///|
+fn emit_vec128_float_bits(
+  items : Array[@elab.Quote],
+  ty : String,
+  mask : String,
+  spec : FloatBitSpec,
+  span : @elab.Span,
+) -> Unit raise @elab.ElabFail {
+  let #(bits_ty~, sign_mask~, exp_mask~, abs_mask~) = spec
+  guard parse_uint_lit(sign_mask) is Some(sign_lit) else {
+    fail_diag("simd_gen::vec128: invalid sign_mask '\{sign_mask}'", span~)
+  }
+  guard parse_uint_lit(exp_mask) is Some(exp_lit) else {
+    fail_diag("simd_gen::vec128: invalid exp_mask '\{exp_mask}'", span~)
+  }
+  guard parse_uint_lit(abs_mask) is Some(abs_lit) else {
+    fail_diag("simd_gen::vec128: invalid abs_mask '\{abs_mask}'", span~)
+  }
+  let ty_id = id(ty)
+  let bits_id = id(bits_ty)
+  let mask_id = id(mask)
+
+  let d_tb = doc_quote(
+    "Reinterprets the raw 128-bit lanes of `\{ty}` as `\{bits_ty}`.",
+  )
+  items.push(
+    @graft.quote! {
+      $d_tb
+      pub fn $ty_id::to_bits(self : $ty_id) -> $bits_id {
+        { raw: self.raw, }
+      }
+    },
+  )
+
+  let d_fb = doc_quote(
+    "Reinterprets `\{bits_ty}` lanes as `\{ty}` without conversion.",
+  )
+  items.push(
+    @graft.quote! {
+      $d_fb
+      pub fn $ty_id::from_bits(bits : $bits_id) -> $ty_id {
+        { raw: bits.raw, }
+      }
+    },
+  )
+
+  let d_cs = doc_quote(
+    "Copies the sign bits of `sign` onto the magnitudes of `self` lane-wise.",
+  )
+  items.push(
+    @graft.quote! {
+      $d_cs
+      pub fn $ty_id::copysign(self : $ty_id, sign : $ty_id) -> $ty_id {
+        let sign_mask = $bits_id::splat($sign_lit)
+        $ty_id::from_bits(
+          (self.to_bits() & sign_mask.lnot()) | (sign.to_bits() & sign_mask),
+        )
+      }
+    },
+  )
+
+  let d_nan = doc_quote(
+    "Returns a lane mask indicating which lanes are IEEE-754 `NaN`.",
+  )
+  items.push(
+    @graft.quote! {
+      $d_nan
+      pub fn $ty_id::is_nan(self : $ty_id) -> $mask_id {
+        self.ne(self)
+      }
+    },
+  )
+
+  let d_fin = doc_quote(
+    "Returns a lane mask indicating which lanes are finite (neither `NaN` nor `±Inf`).",
+  )
+  items.push(
+    @graft.quote! {
+      $d_fin
+      pub fn $ty_id::is_finite(self : $ty_id) -> $mask_id {
+        let exp_mask = $bits_id::splat($exp_lit)
+        (self.to_bits() & exp_mask).ne(exp_mask)
+      }
+    },
+  )
+
+  let d_inf = doc_quote(
+    "Returns a lane mask indicating which lanes are `±Inf`.",
+  )
+  items.push(
+    @graft.quote! {
+      $d_inf
+      pub fn $ty_id::is_infinite(self : $ty_id) -> $mask_id {
+        let abs_mask = $bits_id::splat($abs_lit)
+        let inf_bits = $bits_id::splat($exp_lit)
+        (self.to_bits() & abs_mask).eq(inf_bits)
+      }
+    },
+  )
+}
+
+///|
+fn emit_vec128_rotate(
+  items : Array[@elab.Quote],
+  ty : String,
+  prefix : String,
+  kind : String,
+) -> Unit {
+  let (bits, mask_lit) = if prefix == "i64x2" { (64, 63) } else { (32, 31) }
+  let ty_id = id(ty)
+  let d_rotl = doc_quote(
+    "Rotates each \{bits}-bit lane left by `shift` bits (modulo \{bits}).",
+  )
+  let d_rotr = doc_quote(
+    "Rotates each \{bits}-bit lane right by `shift` bits (modulo \{bits}).",
+  )
+  if kind == "u" {
+    items.push(
+      @graft.quote! {
+        $d_rotl
+        pub fn $ty_id::rotl(self : $ty_id, shift : Int32) -> $ty_id {
+          let s = shift & $mask_lit
+          if s == 0 {
+            self
+          } else {
+            self.shl(s) | self.shr($bits - s)
+          }
+        }
+      },
+    )
+    items.push(
+      @graft.quote! {
+        $d_rotr
+        pub fn $ty_id::rotr(self : $ty_id, shift : Int32) -> $ty_id {
+          let s = shift & $mask_lit
+          if s == 0 {
+            self
+          } else {
+            self.shr(s) | self.shl($bits - s)
+          }
+        }
+      },
+    )
+  } else {
+    let vor = core_simd("v128_or_")
+    let shl_fn = core_simd("\{prefix}_shl")
+    let shru_fn = core_simd("\{prefix}_shr_u")
+    items.push(
+      @graft.quote! {
+        $d_rotl
+        pub fn $ty_id::rotl(self : $ty_id, shift : Int32) -> $ty_id {
+          let s = shift & $mask_lit
+          if s == 0 {
+            self
+          } else {
+            {
+              raw: $vor(
+                $shl_fn(self.raw, s),
+                $shru_fn(self.raw, $bits - s),
+              ),
+            }
+          }
+        }
+      },
+    )
+    items.push(
+      @graft.quote! {
+        $d_rotr
+        pub fn $ty_id::rotr(self : $ty_id, shift : Int32) -> $ty_id {
+          let s = shift & $mask_lit
+          if s == 0 {
+            self
+          } else {
+            {
+              raw: $vor(
+                $shru_fn(self.raw, s),
+                $shl_fn(self.raw, $bits - s),
+              ),
+            }
+          }
+        }
+      },
+    )
+  }
+}
+
+///|
+fn emit_vec128_masked(
+  items : Array[@elab.Quote],
+  ty : String,
+  mask : String,
+  select_fn : String,
+  has_mul : Bool,
+) -> Unit {
+  let ty_id = id(ty)
+  let mask_id = id(mask)
+  let sel_id = id(select_fn)
+
+  let d_mr = doc_quote(
+    "Replaces active `mask` lanes of `self` with `vals`, preserving inactive lanes.",
+  )
+  items.push(
+    @graft.quote! {
+      $d_mr
+      pub fn $ty_id::masked_replace(
+        self : $ty_id,
+        mask : $mask_id,
+        vals : $ty_id,
+      ) -> $ty_id {
+        mask.$sel_id(vals, self)
+      }
+    },
+  )
+
+  let d_ma = doc_quote(
+    "Adds `other` to `self` on active `mask` lanes, preserving inactive lanes of `self`.",
+  )
+  items.push(
+    @graft.quote! {
+      $d_ma
+      pub fn $ty_id::masked_add(
+        self : $ty_id,
+        mask : $mask_id,
+        other : $ty_id,
+      ) -> $ty_id {
+        mask.$sel_id(self + other, self)
+      }
+    },
+  )
+
+  let d_ms = doc_quote(
+    "Subtracts `other` from `self` on active `mask` lanes, preserving inactive lanes of `self`.",
+  )
+  items.push(
+    @graft.quote! {
+      $d_ms
+      pub fn $ty_id::masked_sub(
+        self : $ty_id,
+        mask : $mask_id,
+        other : $ty_id,
+      ) -> $ty_id {
+        mask.$sel_id(self - other, self)
+      }
+    },
+  )
+
+  if has_mul {
+    let d_mm = doc_quote(
+      "Multiplies `self` by `other` on active `mask` lanes, preserving inactive lanes of `self`.",
+    )
+    items.push(
+      @graft.quote! {
+        $d_mm
+        pub fn $ty_id::masked_mul(
+          self : $ty_id,
+          mask : $mask_id,
+          other : $ty_id,
+        ) -> $ty_id {
+          mask.$sel_id(self * other, self)
+        }
+      },
+    )
+  }
+}
+
+///|
+/// Compile-time macro generating standard 128-bit `V128`-backed vector
+/// constructors, memory I/O, arithmetic/bitwise/shift/comparison/masked operations,
+/// IEEE-754 float bit ops, bit rotations, horizontal reductions, and `Eq`/`Debug` impls.
+#graft.decl_elab("vec128")
+pub fn expand_vec128(
+  _ctx : @elab.DeclCtx,
+  site : @elab.DeclSite,
+) -> @elab.DeclOut raise @elab.ElabFail {
+  let (ty, raw_args, span) = require_struct_attr(site, "vec128")
+  let args = parse_attr_kv(raw_args)
+  let lane = arg_str(args, "lane", "")
+  let prefix = arg_str(args, "prefix", "")
+  let kind = arg_str(args, "kind", "")
+  let mask = arg_str(args, "mask", "")
+  guard !lane.is_empty() &&
+    !prefix.is_empty() &&
+    !kind.is_empty() &&
+    !mask.is_empty() else {
+    fail_diag(
+      "simd_gen::vec128 on '\{ty}' requires lane, prefix, kind, and mask",
+      span~,
+    )
+  }
+  guard @elab.parse_positive_int(arg_str(args, "lanes", "")) is Some(
+    lanes
+  ) else {
+    fail_diag("simd_gen::vec128 on '\{ty}' requires lanes > 0", span~)
+  }
+  let ty_id = id(ty)
+  let ty_lit = str_lit(ty)
+  let lane_id = id(lane)
+  let mask_id = id(mask)
+  let splat_fn = core_simd("\{prefix}_splat")
+  let const_fn = core_simd("\{prefix}_const")
+  let vload_fn = core_simd("v128_load")
+  let vstore_fn = core_simd("v128_store")
+  let items : Array[@elab.Quote] = []
+
+  let d_zero = doc_quote("Returns an all-zeros `\{ty}` vector.")
+  let zlit = zero_lit(prefix)
+  items.push(
+    @graft.quote! {
+      $d_zero
+      pub fn $ty_id::zero() -> $ty_id {
+        { raw: $splat_fn($zlit), }
+      }
+    },
+  )
+
+  let d_splat = doc_quote(
+    "Broadcasts scalar `v` across all \{lanes} lanes of `\{ty}`.",
+  )
+  let v_conv = splat_conv(prefix, kind, "v")
+  items.push(
+    @graft.quote! {
+      $d_splat
+      pub fn $ty_id::splat(v : $lane_id) -> $ty_id {
+        { raw: $splat_fn($v_conv), }
+      }
+    },
+  )
+
+  let d_new = doc_quote(
+    "Constructs a `\{ty}` vector from \{lanes} explicit lane values.",
+  )
+  let new_params : Array[@elab.Quote] = []
+  let new_args : Array[@elab.Quote] = []
+  for i in 0..<lanes {
+    let a_id = id("a\{i}")
+    new_params.push(@graft.quote! { $a_id : $lane_id })
+    new_args.push(splat_conv(prefix, kind, "a\{i}"))
+  }
+  items.push(
+    @graft.quote! {
+      $d_new
+      pub fn $ty_id::new($*(new_params, ", ")) -> $ty_id {
+        { raw: $const_fn($*(new_args, ", ")), }
+      }
+    },
+  )
+
+  let d_fv = doc_quote("Wraps a raw `V128` register value as `\{ty}`.")
+  items.push(
+    @graft.quote! {
+      $d_fv
+      pub fn $ty_id::from_v128(v : V128) -> $ty_id {
+        { raw: v, }
+      }
+    },
+  )
+
+  let d_tv = doc_quote(
+    "Unwraps `\{ty}` into its underlying `V128` register value.",
+  )
+  items.push(
+    @graft.quote! {
+      $d_tv
+      pub fn $ty_id::to_v128(self : $ty_id) -> V128 {
+        self.raw
+      }
+    },
+  )
+
+  let d_lane = doc_quote(
+    "Extracts lane `i` (`0 <= i < \{lanes}`) with bounds checking.",
+  )
+  let lane_oob = str_lit("\{ty}::lane out of bounds")
+  let extract_q = extract_lane_expr(prefix, kind)
+  items.push(
+    @graft.quote! {
+      $d_lane
+      pub fn $ty_id::lane(self : $ty_id, i : Int32) -> $lane_id {
+        guard i >= 0 && i < $lanes else { abort($lane_oob) }
+        $extract_q
+      }
+    },
+  )
+
+  let d_rep = doc_quote(
+    "Returns a copy of `self` with lane `i` (`0 <= i < \{lanes}`) replaced by `v`.",
+  )
+  let rep_oob = str_lit("\{ty}::replace_lane out of bounds")
+  let replace_q = replace_lane_expr(prefix, kind)
+  items.push(
+    @graft.quote! {
+      $d_rep
+      pub fn $ty_id::replace_lane(
+        self : $ty_id,
+        i : Int32,
+        v : $lane_id,
+      ) -> $ty_id {
+        guard i >= 0 && i < $lanes else { abort($rep_oob) }
+        { raw: $replace_q, }
+      }
+    },
+  )
+
+  let io_mode = arg_str(args, "io", "bytes")
+  if io_mode == "u8" {
+    let d_load = doc_quote(
+      "Loads 16 bytes from `buf` at `off` with overflow-safe bounds checking.",
+    )
+    let load_oob = str_lit("\{ty}::load out of bounds")
+    items.push(
+      @graft.quote! {
+        $d_load
+        pub fn $ty_id::load(buf : FixedArray[Byte], off : Int32) -> $ty_id {
+          guard off >= 0 && off <= buf.length() - 16 else {
+            abort($load_oob)
+          }
+          { raw: $vload_fn(buf, off), }
+        }
+      },
+    )
+
+    let d_uload = doc_quote(
+      "Loads 16 bytes from `buf` at `off` without bounds checking.",
+    )
+    items.push(
+      @graft.quote! {
+        $d_uload
+        pub fn $ty_id::unsafe_load(
+          buf : FixedArray[Byte],
+          off : Int32,
+        ) -> $ty_id {
+          { raw: $vload_fn(buf, off), }
+        }
+      },
+    )
+
+    let d_store = doc_quote(
+      "Stores 16 bytes to `buf` at `off` with overflow-safe bounds checking.",
+    )
+    let store_oob = str_lit("\{ty}::store out of bounds")
+    items.push(
+      @graft.quote! {
+        $d_store
+        pub fn $ty_id::store(
+          self : $ty_id,
+          buf : FixedArray[Byte],
+          off : Int32,
+        ) -> Unit {
+          guard off >= 0 && off <= buf.length() - 16 else {
+            abort($store_oob)
+          }
+          $vstore_fn(buf, off, self.raw)
+        }
+      },
+    )
+
+    let d_ustore = doc_quote(
+      "Stores 16 bytes to `buf` at `off` without bounds checking.",
+    )
+    items.push(
+      @graft.quote! {
+        $d_ustore
+        pub fn $ty_id::unsafe_store(
+          self : $ty_id,
+          buf : FixedArray[Byte],
+          off : Int32,
+        ) -> Unit {
+          $vstore_fn(buf, off, self.raw)
+        }
+      },
+    )
+
+    let d_lb = doc_quote(
+      "Alias for `\{ty}::load` for uniform naming across vector types.",
+    )
+    items.push(
+      @graft.quote! {
+        $d_lb
+        pub fn $ty_id::load_bytes(buf : FixedArray[Byte], off : Int32) -> $ty_id {
+          $ty_id::load(buf, off)
+        }
+      },
+    )
+
+    let d_sb = doc_quote(
+      "Alias for `\{ty}::store` for uniform naming across vector types.",
+    )
+    items.push(
+      @graft.quote! {
+        $d_sb
+        pub fn $ty_id::store_bytes(
+          self : $ty_id,
+          buf : FixedArray[Byte],
+          off : Int32,
+        ) -> Unit {
+          self.store(buf, off)
+        }
+      },
+    )
+  } else {
+    let d_lb = doc_quote(
+      "Loads 16 little-endian bytes from `buf` at `off` with bounds checking.",
+    )
+    let lb_oob = str_lit("\{ty}::load_bytes out of bounds")
+    items.push(
+      @graft.quote! {
+        $d_lb
+        pub fn $ty_id::load_bytes(
+          buf : FixedArray[Byte],
+          off : Int32,
+        ) -> $ty_id {
+          guard off >= 0 && off <= buf.length() - 16 else {
+            abort($lb_oob)
+          }
+          { raw: $vload_fn(buf, off), }
+        }
+      },
+    )
+
+    let d_ulb = doc_quote(
+      "Loads 16 little-endian bytes from `buf` at `off` without bounds checking.",
+    )
+    items.push(
+      @graft.quote! {
+        $d_ulb
+        pub fn $ty_id::unsafe_load_bytes(
+          buf : FixedArray[Byte],
+          off : Int32,
+        ) -> $ty_id {
+          { raw: $vload_fn(buf, off), }
+        }
+      },
+    )
+
+    let d_sb = doc_quote(
+      "Stores 16 little-endian bytes to `buf` at `off` with bounds checking.",
+    )
+    let sb_oob = str_lit("\{ty}::store_bytes out of bounds")
+    items.push(
+      @graft.quote! {
+        $d_sb
+        pub fn $ty_id::store_bytes(
+          self : $ty_id,
+          buf : FixedArray[Byte],
+          off : Int32,
+        ) -> Unit {
+          guard off >= 0 && off <= buf.length() - 16 else {
+            abort($sb_oob)
+          }
+          $vstore_fn(buf, off, self.raw)
+        }
+      },
+    )
+
+    let d_usb = doc_quote(
+      "Stores 16 little-endian bytes to `buf` at `off` without bounds checking.",
+    )
+    items.push(
+      @graft.quote! {
+        $d_usb
+        pub fn $ty_id::unsafe_store_bytes(
+          self : $ty_id,
+          buf : FixedArray[Byte],
+          off : Int32,
+        ) -> Unit {
+          $vstore_fn(buf, off, self.raw)
+        }
+      },
+    )
+  }
+
+  if arg_bool(args, "bytes_view") {
+    let d_bv = doc_quote(
+      "Zero-copy loads 16 little-endian bytes from `view` at `off`.",
+    )
+    items.push(
+      @graft.quote! {
+        $d_bv
+        pub fn $ty_id::load_bytes_view(view : BytesView, off : Int32) -> $ty_id {
+          { raw: U8x16::load_bytes_view(view, off).raw, }
+        }
+      },
+    )
+  }
+  if arg_bool(args, "from_bytes") {
+    let d_fb = doc_quote(
+      "Zero-copy loads 16 little-endian bytes from immutable `data` at `off`.",
+    )
+    items.push(
+      @graft.quote! {
+        $d_fb
+        pub fn $ty_id::load_from_bytes(data : Bytes, off : Int32) -> $ty_id {
+          { raw: U8x16::load_from_bytes(data, off).raw, }
+        }
+      },
+    )
+  }
+  if arg_bool(args, "array_io") {
+    let d_la = doc_quote(
+      "Loads \{lanes} lanes from `arr` starting at index `off` with bounds checking.",
+    )
+    let la_oob = str_lit("\{ty}::load_array out of bounds")
+    let la_elems : Array[@elab.Quote] = []
+    for i in 0..<lanes {
+      if i == 0 {
+        la_elems.push(@graft.quote! { arr[off] })
+      } else {
+        la_elems.push(@graft.quote! { arr[off + $i] })
+      }
+    }
+    items.push(
+      @graft.quote! {
+        $d_la
+        pub fn $ty_id::load_array(
+          arr : FixedArray[$lane_id],
+          off : Int32,
+        ) -> $ty_id {
+          guard off >= 0 && off <= arr.length() - $lanes else {
+            abort($la_oob)
+          }
+          $ty_id::new($*(la_elems, ", "))
+        }
+      },
+    )
+
+    let d_sa = doc_quote(
+      "Stores \{lanes} lanes to `arr` starting at index `off` with bounds checking.",
+    )
+    let sa_oob = str_lit("\{ty}::store_array out of bounds")
+    let sa_stmts : Array[@elab.Quote] = []
+    for i in 0..<lanes {
+      if i == 0 {
+        sa_stmts.push(@graft.quote! { arr[off] = self.lane(0) })
+      } else {
+        sa_stmts.push(@graft.quote! { arr[off + $i] = self.lane($i) })
+      }
+    }
+    items.push(
+      @graft.quote! {
+        $d_sa
+        pub fn $ty_id::store_array(
+          self : $ty_id,
+          arr : FixedArray[$lane_id],
+          off : Int32,
+        ) -> Unit {
+          guard off >= 0 && off <= arr.length() - $lanes else {
+            abort($sa_oob)
+          }
+          $*(sa_stmts, "\n")
+        }
+      },
+    )
+  }
+
+  let arith_ops = @elab.split_csv_args(arg_str(args, "arith", ""))
+  let mut has_mul = false
+  for op in arith_ops {
+    if op == "mul" {
+      has_mul = true
+    }
+    match op {
+      "add" => {
+        let f = core_simd("\{prefix}_add")
+        items.push(
+          @graft.quote! {
+            pub impl Add for $ty_id with fn add(self, other) {
+              { raw: $f(self.raw, other.raw), }
+            }
+          },
+        )
+      }
+      "sub" => {
+        let f = core_simd("\{prefix}_sub")
+        items.push(
+          @graft.quote! {
+            pub impl Sub for $ty_id with fn sub(self, other) {
+              { raw: $f(self.raw, other.raw), }
+            }
+          },
+        )
+      }
+      "mul" => {
+        let f = core_simd("\{prefix}_mul")
+        items.push(
+          @graft.quote! {
+            pub impl Mul for $ty_id with fn mul(self, other) {
+              { raw: $f(self.raw, other.raw), }
+            }
+          },
+        )
+      }
+      "div" => {
+        let f = core_simd("\{prefix}_div")
+        items.push(
+          @graft.quote! {
+            pub impl Div for $ty_id with fn div(self, other) {
+              { raw: $f(self.raw, other.raw), }
+            }
+          },
+        )
+      }
+      "neg" => {
+        let f = core_simd("\{prefix}_neg")
+        items.push(
+          @graft.quote! {
+            pub impl Neg for $ty_id with fn neg(self) {
+              { raw: $f(self.raw), }
+            }
+          },
+        )
+      }
+      other => fail_diag("simd_gen::vec128: unknown arith op '\{other}'", span~)
+    }
+  }
+
+  let sfx = if kind == "f" { "" } else { "_\{kind}" }
+  for op in @elab.split_csv_args(arg_str(args, "ops", "")) {
+    match op {
+      "abs" | "sqrt" | "ceil" | "floor" | "trunc" | "popcnt" => {
+        let d = doc_quote("Computes lane-wise `\{op}` on `\{ty}`.")
+        let op_id = id(op)
+        let f = core_simd("\{prefix}_\{op}")
+        items.push(
+          @graft.quote! {
+            $d
+            pub fn $ty_id::$op_id(self : $ty_id) -> $ty_id {
+              { raw: $f(self.raw), }
+            }
+          },
+        )
+      }
+      "round_even" => {
+        let d = doc_quote(
+          "Rounds each lane to the nearest integer with ties to even.",
+        )
+        let f = core_simd("\{prefix}_nearest")
+        items.push(
+          @graft.quote! {
+            $d
+            pub fn $ty_id::round_even(self : $ty_id) -> $ty_id {
+              { raw: $f(self.raw), }
+            }
+          },
+        )
+      }
+      "min" => {
+        let d = doc_quote("Computes lane-wise minimum of `self` and `other`.")
+        let f = core_simd("\{prefix}_min\{sfx}")
+        items.push(
+          @graft.quote! {
+            $d
+            pub fn $ty_id::min(self : $ty_id, other : $ty_id) -> $ty_id {
+              { raw: $f(self.raw, other.raw), }
+            }
+          },
+        )
+      }
+      "max" => {
+        let d = doc_quote("Computes lane-wise maximum of `self` and `other`.")
+        let f = core_simd("\{prefix}_max\{sfx}")
+        items.push(
+          @graft.quote! {
+            $d
+            pub fn $ty_id::max(self : $ty_id, other : $ty_id) -> $ty_id {
+              { raw: $f(self.raw, other.raw), }
+            }
+          },
+        )
+      }
+      "pmin" | "pmax" => {
+        let d = doc_quote(
+          "Computes pseudo-`\{op}` (`if other < self` / `if self < other`) matching native SSE/NEON semantics.",
+        )
+        let op_id = id(op)
+        let f = core_simd("\{prefix}_\{op}")
+        items.push(
+          @graft.quote! {
+            $d
+            pub fn $ty_id::$op_id(self : $ty_id, other : $ty_id) -> $ty_id {
+              { raw: $f(self.raw, other.raw), }
+            }
+          },
+        )
+      }
+      "add_sat" => {
+        let d = doc_quote(
+          "Computes lane-wise saturating addition of `self` and `other`.",
+        )
+        let f = core_simd("\{prefix}_add_sat_\{kind}")
+        items.push(
+          @graft.quote! {
+            $d
+            pub fn $ty_id::add_sat(self : $ty_id, other : $ty_id) -> $ty_id {
+              { raw: $f(self.raw, other.raw), }
+            }
+          },
+        )
+      }
+      "sub_sat" => {
+        let d = doc_quote(
+          "Computes lane-wise saturating subtraction of `self` and `other`.",
+        )
+        let f = core_simd("\{prefix}_sub_sat_\{kind}")
+        items.push(
+          @graft.quote! {
+            $d
+            pub fn $ty_id::sub_sat(self : $ty_id, other : $ty_id) -> $ty_id {
+              { raw: $f(self.raw, other.raw), }
+            }
+          },
+        )
+      }
+      "avgr" => {
+        let d = doc_quote(
+          "Computes lane-wise rounding unsigned average `(self + other + 1) >> 1`.",
+        )
+        let f = core_simd("\{prefix}_avgr_u")
+        items.push(
+          @graft.quote! {
+            $d
+            pub fn $ty_id::avgr(self : $ty_id, other : $ty_id) -> $ty_id {
+              { raw: $f(self.raw, other.raw), }
+            }
+          },
+        )
+      }
+      "clamp" => {
+        let d = doc_quote(
+          "Clamps every lane of `self` into `[lo, hi]` branchlessly.",
+        )
+        items.push(
+          @graft.quote! {
+            $d
+            pub fn $ty_id::clamp(
+              self : $ty_id,
+              lo : $ty_id,
+              hi : $ty_id,
+            ) -> $ty_id {
+              self.max(lo).min(hi)
+            }
+          },
+        )
+      }
+      "mul_add" => {
+        let d = doc_quote(
+          "Computes `self * b + c` using relaxed fused multiply-add when available.",
+        )
+        let f = core_simd("\{prefix}_relaxed_madd")
+        items.push(
+          @graft.quote! {
+            $d
+            pub fn $ty_id::mul_add(
+              self : $ty_id,
+              b : $ty_id,
+              c : $ty_id,
+            ) -> $ty_id {
+              { raw: $f(self.raw, b.raw, c.raw), }
+            }
+          },
+        )
+      }
+      "mul_sub_from" => {
+        let d = doc_quote(
+          "Computes `c - self * b` using relaxed negated fused multiply-add when available.",
+        )
+        let f = core_simd("\{prefix}_relaxed_nmadd")
+        items.push(
+          @graft.quote! {
+            $d
+            pub fn $ty_id::mul_sub_from(
+              self : $ty_id,
+              b : $ty_id,
+              c : $ty_id,
+            ) -> $ty_id {
+              { raw: $f(self.raw, b.raw, c.raw), }
+            }
+          },
+        )
+      }
+      "mul_sub" => {
+        let d = doc_quote("Computes `self * b - c`.")
+        items.push(
+          @graft.quote! {
+            $d
+            pub fn $ty_id::mul_sub(
+              self : $ty_id,
+              b : $ty_id,
+              c : $ty_id,
+            ) -> $ty_id {
+              self.mul_add(b, -c)
+            }
+          },
+        )
+      }
+      "lerp" => {
+        let d = doc_quote("Linear interpolation `self + (other - self) * t`.")
+        items.push(
+          @graft.quote! {
+            $d
+            pub fn $ty_id::lerp(
+              self : $ty_id,
+              other : $ty_id,
+              t : $ty_id,
+            ) -> $ty_id {
+              (other - self).mul_add(t, self)
+            }
+          },
+        )
+      }
+      "recip" => {
+        let d = doc_quote("Computes lane-wise reciprocal `1 / self`.")
+        let olit = one_lit(prefix)
+        items.push(
+          @graft.quote! {
+            $d
+            pub fn $ty_id::recip(self : $ty_id) -> $ty_id {
+              $ty_id::splat($olit) / self
+            }
+          },
+        )
+      }
+      "rsqrt" => {
+        let d = doc_quote(
+          "Computes lane-wise reciprocal square root `1 / sqrt(self)`.",
+        )
+        let olit = one_lit(prefix)
+        items.push(
+          @graft.quote! {
+            $d
+            pub fn $ty_id::rsqrt(self : $ty_id) -> $ty_id {
+              $ty_id::splat($olit) / self.sqrt()
+            }
+          },
+        )
+      }
+      "abs_diff_u" => {
+        let d = doc_quote(
+          "Computes unsigned lane-wise absolute difference `|self - other|`.",
+        )
+        items.push(
+          @graft.quote! {
+            $d
+            pub fn $ty_id::abs_diff(self : $ty_id, other : $ty_id) -> $ty_id {
+              self.max(other) - self.min(other)
+            }
+          },
+        )
+      }
+      "hsum" =>
+        if lanes == 2 {
+          let d = doc_quote(
+            "Computes the horizontal sum across both lanes of `\{ty}`.",
+          )
+          items.push(
+            @graft.quote! {
+              $d
+              pub fn $ty_id::hsum(self : $ty_id) -> $lane_id {
+                self.lane(0) + self.lane(1)
+              }
+            },
+          )
+        } else if lanes == 4 {
+          let d = doc_quote(
+            "Computes the horizontal sum across all 4 lanes of `\{ty}`.",
+          )
+          items.push(
+            @graft.quote! {
+              $d
+              pub fn $ty_id::hsum(self : $ty_id) -> $lane_id {
+                self.lane(0) + self.lane(1) + (self.lane(2) + self.lane(3))
+              }
+            },
+          )
+        } else if lanes == 8 && lane == "Int16" {
+          let d = doc_quote(
+            "Computes the wrapping horizontal sum across all 8 `Int16` lanes.",
+          )
+          items.push(
+            @graft.quote! {
+              $d
+              pub fn $ty_id::hsum(self : $ty_id) -> Int16 {
+                let a = self.lane(0).to_int() + self.lane(1).to_int() +
+                  (self.lane(2).to_int() + self.lane(3).to_int())
+                let b = self.lane(4).to_int() + self.lane(5).to_int() +
+                  (self.lane(6).to_int() + self.lane(7).to_int())
+                Int16::from_int(a + b)
+              }
+            },
+          )
+        } else if lanes == 8 && lane == "UInt16" {
+          let d = doc_quote(
+            "Computes the wrapping horizontal sum across all 8 `UInt16` lanes.",
+          )
+          items.push(
+            @graft.quote! {
+              $d
+              pub fn $ty_id::hsum(self : $ty_id) -> UInt16 {
+                let a = self.lane(0).to_uint() + self.lane(1).to_uint() +
+                  (self.lane(2).to_uint() + self.lane(3).to_uint())
+                let b = self.lane(4).to_uint() + self.lane(5).to_uint() +
+                  (self.lane(6).to_uint() + self.lane(7).to_uint())
+                (a + b).to_uint16()
+              }
+            },
+          )
+        } else {
+          fail_diag(
+            "simd_gen::vec128: hsum unsupported for '\{ty}' (\{lanes} lanes)",
+            span~,
+          )
+        }
+      "dot" => {
+        let d = doc_quote(
+          "Computes the horizontal dot product `(self * other).hsum()`.",
+        )
+        items.push(
+          @graft.quote! {
+            $d
+            pub fn $ty_id::dot(self : $ty_id, other : $ty_id) -> $lane_id {
+              (self * other).hsum()
+            }
+          },
+        )
+      }
+      "hmin" => {
+        let d = doc_quote("Returns the minimum lane value in `\{ty}`.")
+        if lanes == 2 {
+          items.push(
+            @graft.quote! {
+              $d
+              pub fn $ty_id::hmin(self : $ty_id) -> $lane_id {
+                if self.lane(0) < self.lane(1) { self.lane(0) } else { self.lane(1) }
+              }
+            },
+          )
+        } else if lanes == 4 && kind == "f" {
+          items.push(
+            @graft.quote! {
+              $d
+              pub fn $ty_id::hmin(self : $ty_id) -> $lane_id {
+                let a = if self.lane(0) < self.lane(1) { self.lane(0) } else { self.lane(1) }
+                let b = if self.lane(2) < self.lane(3) { self.lane(2) } else { self.lane(3) }
+                if a < b { a } else { b }
+              }
+            },
+          )
+        } else if lanes == 4 {
+          items.push(
+            @graft.quote! {
+              $d
+              pub fn $ty_id::hmin(self : $ty_id) -> $lane_id {
+                self.lane(0).min(self.lane(1)).min(self.lane(2).min(self.lane(3)))
+              }
+            },
+          )
+        } else {
+          items.push(
+            @graft.quote! {
+              $d
+              pub fn $ty_id::hmin(self : $ty_id) -> $lane_id {
+                let mut m = self.lane(0)
+                for i in 1..<$lanes {
+                  let v = self.lane(i)
+                  if v < m { m = v }
+                }
+                m
+              }
+            },
+          )
+        }
+      }
+      "hmax" => {
+        let d = doc_quote("Returns the maximum lane value in `\{ty}`.")
+        if lanes == 2 {
+          items.push(
+            @graft.quote! {
+              $d
+              pub fn $ty_id::hmax(self : $ty_id) -> $lane_id {
+                if self.lane(0) > self.lane(1) { self.lane(0) } else { self.lane(1) }
+              }
+            },
+          )
+        } else if lanes == 4 && kind == "f" {
+          items.push(
+            @graft.quote! {
+              $d
+              pub fn $ty_id::hmax(self : $ty_id) -> $lane_id {
+                let a = if self.lane(0) > self.lane(1) { self.lane(0) } else { self.lane(1) }
+                let b = if self.lane(2) > self.lane(3) { self.lane(2) } else { self.lane(3) }
+                if a > b { a } else { b }
+              }
+            },
+          )
+        } else if lanes == 4 {
+          items.push(
+            @graft.quote! {
+              $d
+              pub fn $ty_id::hmax(self : $ty_id) -> $lane_id {
+                self.lane(0).max(self.lane(1)).max(self.lane(2).max(self.lane(3)))
+              }
+            },
+          )
+        } else {
+          items.push(
+            @graft.quote! {
+              $d
+              pub fn $ty_id::hmax(self : $ty_id) -> $lane_id {
+                let mut m = self.lane(0)
+                for i in 1..<$lanes {
+                  let v = self.lane(i)
+                  if v > m { m = v }
+                }
+                m
+              }
+            },
+          )
+        }
+      }
+      _ =>
+        match split_colon(op) {
+          Some(#(lhs = "min_sel", rhs = sel_fn)) => {
+            let d = doc_quote(
+              "Computes lane-wise minimum of `self` and `other` via masked selection.",
+            )
+            let sel_id = id(sel_fn)
+            items.push(
+              @graft.quote! {
+                $d
+                pub fn $ty_id::min(self : $ty_id, other : $ty_id) -> $ty_id {
+                  self.lt(other).$sel_id(self, other)
+                }
+              },
+            )
+          }
+          Some(#(lhs = "max_sel", rhs = sel_fn)) => {
+            let d = doc_quote(
+              "Computes lane-wise maximum of `self` and `other` via masked selection.",
+            )
+            let sel_id = id(sel_fn)
+            items.push(
+              @graft.quote! {
+                $d
+                pub fn $ty_id::max(self : $ty_id, other : $ty_id) -> $ty_id {
+                  self.gt(other).$sel_id(self, other)
+                }
+              },
+            )
+          }
+          _ => fail_diag("simd_gen::vec128: unknown op '\{op}'", span~)
+        }
+    }
+  }
+
+  if arg_bool(args, "shift") {
+    let shl_fn = core_simd("\{prefix}_shl")
+    let shr_fn = core_simd("\{prefix}_shr_\{kind}")
+    let d_shl = doc_quote("Shifts every lane of `\{ty}` left by `shift` bits.")
+    items.push(
+      @graft.quote! {
+        $d_shl
+        pub fn $ty_id::shl(self : $ty_id, shift : Int32) -> $ty_id {
+          { raw: $shl_fn(self.raw, shift), }
+        }
+      },
+    )
+
+    let d_shr = doc_quote("Shifts every lane of `\{ty}` right by `shift` bits.")
+    items.push(
+      @graft.quote! {
+        $d_shr
+        pub fn $ty_id::shr(self : $ty_id, shift : Int32) -> $ty_id {
+          { raw: $shr_fn(self.raw, shift), }
+        }
+      },
+    )
+
+    items.push(
+      @graft.quote! {
+        pub impl Shl for $ty_id with fn shl(self, shift) {
+          $ty_id::shl(self, shift)
+        }
+      },
+    )
+    items.push(
+      @graft.quote! {
+        pub impl Shr for $ty_id with fn shr(self, shift) {
+          $ty_id::shr(self, shift)
+        }
+      },
+    )
+  }
+
+  if arg_bool(args, "rotate") {
+    emit_vec128_rotate(items, ty, prefix, kind)
+  }
+
+  if arg_bool(args, "bitwise") {
+    let vand = core_simd("v128_and_")
+    let vor = core_simd("v128_or_")
+    let vxor = core_simd("v128_xor")
+    let vnot = core_simd("v128_not")
+    let vandnot = core_simd("v128_andnot")
+    items.push(
+      @graft.quote! {
+        pub impl BitAnd for $ty_id with fn land(self, other) {
+          { raw: $vand(self.raw, other.raw), }
+        }
+      },
+    )
+    items.push(
+      @graft.quote! {
+        pub impl BitOr for $ty_id with fn lor(self, other) {
+          { raw: $vor(self.raw, other.raw), }
+        }
+      },
+    )
+    items.push(
+      @graft.quote! {
+        pub impl BitXOr for $ty_id with fn lxor(self, other) {
+          { raw: $vxor(self.raw, other.raw), }
+        }
+      },
+    )
+
+    let d_lnot = doc_quote(
+      "Computes bitwise NOT across all 128 bits of `\{ty}`.",
+    )
+    items.push(
+      @graft.quote! {
+        $d_lnot
+        pub fn $ty_id::lnot(self : $ty_id) -> $ty_id {
+          { raw: $vnot(self.raw), }
+        }
+      },
+    )
+
+    let d_andnot = doc_quote(
+      "Computes bitwise `self & ~other` across all 128 bits of `\{ty}`.",
+    )
+    items.push(
+      @graft.quote! {
+        $d_andnot
+        pub fn $ty_id::andnot(self : $ty_id, other : $ty_id) -> $ty_id {
+          { raw: $vandnot(self.raw, other.raw), }
+        }
+      },
+    )
+  }
+
+  let cmp_mode = arg_str(args, "cmp", kind)
+  let eq_fn = core_simd("\{prefix}_eq")
+  let ne_fn = core_simd("\{prefix}_ne")
+  let d_eq = doc_quote(
+    "Compares `self == other` lane-wise, returning `\{mask}`.",
+  )
+  items.push(
+    @graft.quote! {
+      $d_eq
+      pub fn $ty_id::eq(self : $ty_id, other : $ty_id) -> $mask_id {
+        { raw: $eq_fn(self.raw, other.raw), }
+      }
+    },
+  )
+
+  let d_ne = doc_quote(
+    "Compares `self != other` lane-wise, returning `\{mask}`.",
+  )
+  items.push(
+    @graft.quote! {
+      $d_ne
+      pub fn $ty_id::ne(self : $ty_id, other : $ty_id) -> $mask_id {
+        { raw: $ne_fn(self.raw, other.raw), }
+      }
+    },
+  )
+
+  if cmp_mode == "u64_bias" {
+    let i64_splat = core_simd("i64x2_splat")
+    let vxor = core_simd("v128_xor")
+    for rel in ["lt", "le", "gt", "ge"] {
+      let d_rel = doc_quote(
+        "Compares `self` and `other` (`\{rel}`) unsigned lane-wise via sign-bit biasing.",
+      )
+      let rel_id = id(rel)
+      let rel_fn = core_simd("i64x2_\{rel}_s")
+      items.push(
+        @graft.quote! {
+          $d_rel
+          pub fn $ty_id::$rel_id(self : $ty_id, other : $ty_id) -> $mask_id {
+            let bias = $i64_splat(U64_SIGN_BIAS)
+            {
+              raw: $rel_fn(
+                $vxor(self.raw, bias),
+                $vxor(other.raw, bias),
+              ),
+            }
+          }
+        },
+      )
+    }
+  } else {
+    let csfx = if cmp_mode == "f" { "" } else { "_\{cmp_mode}" }
+    for rel in ["lt", "le", "gt", "ge"] {
+      let d_rel = doc_quote(
+        "Compares `self` and `other` (`\{rel}`) lane-wise, returning `\{mask}`.",
+      )
+      let rel_id = id(rel)
+      let rel_fn = core_simd("\{prefix}_\{rel}\{csfx}")
+      items.push(
+        @graft.quote! {
+          $d_rel
+          pub fn $ty_id::$rel_id(self : $ty_id, other : $ty_id) -> $mask_id {
+            { raw: $rel_fn(self.raw, other.raw), }
+          }
+        },
+      )
+    }
+  }
+
+  let fbits = arg_str(args, "float_bits", "")
+  if !fbits.is_empty() {
+    guard parse_float_bit_spec(fbits) is Some(spec) else {
+      fail_diag("simd_gen::vec128: invalid float_bits '\{fbits}'", span~)
+    }
+    emit_vec128_float_bits(items, ty, mask, spec, span)
+  }
+
+  let masked_sel = arg_str(args, "masked", "")
+  if !masked_sel.is_empty() {
+    emit_vec128_masked(items, ty, mask, masked_sel, has_mul)
+  }
+
+  items.push(
+    @graft.quote! {
+      pub impl Eq for $ty_id with fn equal(self, other) {
+        self.raw == other.raw
+      }
+    },
+  )
+
+  if lanes <= 4 {
+    let lane_reprs : Array[@elab.Quote] = []
+    for i in 0..<lanes {
+      lane_reprs.push(@graft.quote! { (None, Debug::to_repr(self.lane($i))) })
+    }
+    items.push(
+      @graft.quote! {
+        pub impl Debug for $ty_id with fn to_repr(self) {
+          Repr::ctor($ty_lit, [
+            $*(lane_reprs, ",\n")
+          ])
+        }
+      },
+    )
+  } else {
+    items.push(
+      @graft.quote! {
+        pub impl Debug for $ty_id with fn to_repr(self) {
+          let items : Array[(String?, Repr)] = Array(capacity=$lanes)
+          for i in 0..<$lanes {
+            items.push((None, Debug::to_repr(self.lane(i))))
+          }
+          Repr::ctor($ty_lit, items)
+        }
+      },
+    )
+  }
+  finish_items(items, "vec128(\{ty})")
+}

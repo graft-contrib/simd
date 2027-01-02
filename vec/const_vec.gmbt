@@ -1,0 +1,211 @@
+///|
+/// Compile-time Match Type validating `(T, N)` hardware SIMD lane combinations
+/// and mapping them to their concrete `graft-contrib/simd` vector type.
+///
+/// Invalid `(T, N)` combinations (such as `(Float, 3)` or `(String, 4)`) fail
+/// deterministically at compile time with `CompileError`.
+pub type ValidSimdWidth[T, const N : Int] = match (T, N) {
+  (Float, 4) => @simd.F32x4
+  (Float, 8) => @simd.F32x8
+  (Double, 2) => @simd.F64x2
+  (Double, 4) => @simd.F64x4
+  (Byte, 16) => @simd.U8x16
+  (Byte, 32) => @simd.U8x32
+  (Int16, 8) => @simd.I16x8
+  (Int16, 16) => @simd.I16x16
+  (UInt16, 8) => @simd.U16x8
+  (UInt16, 16) => @simd.U16x16
+  (Int32, 4) => @simd.I32x4
+  (Int32, 8) => @simd.I32x8
+  (UInt32, 4) => @simd.U32x4
+  (UInt32, 8) => @simd.U32x8
+  (Int64, 2) => @simd.I64x2
+  (Int64, 4) => @simd.I64x4
+  (UInt64, 2) => @simd.U64x2
+  (UInt64, 4) => @simd.U64x4
+  _ => CompileError["simd/vec: invalid hardware SIMD lane count ", N, " for scalar type ", T]
+}
+
+///|
+/// Compile-time-width SIMD vector `Vec[T, N]` backed directly by
+/// `ValidSimdWidth[T, N]`.
+pub type Vec[T, const N : Int] = ValidSimdWidth[T, N]
+
+///|
+/// Compile-time Match Type mapping a valid `(T, N)` hardware SIMD width to its
+/// typed lane mask (`Mask8x16`..`Mask64x4`).
+pub type MaskFor[T, const N : Int] = MaskOf[ValidSimdWidth[T, N]]
+
+///|
+/// Compile-time Match Type mapping narrow scalar types to their 2x hardware
+/// lane-widening type (`Byte => UInt16`, `Int16 => Int32`, `UInt16 => UInt32`,
+/// `Int32 => Int64`, `UInt32 => UInt64`, `Float => Double`), matching the
+/// 128-bit `widen_{lo,hi}_*` / `to_f64_{lo,hi}` instructions.
+///
+/// For multi-element columnar reduction accumulators (where `Byte` widens to
+/// `UInt32` to avoid 16-bit overflow across long columns), see `ElemAccum[T]`.
+pub type WidenElem[T] = match T {
+  Byte => UInt16
+  Int16 => Int32
+  UInt16 => UInt32
+  Int32 => Int64
+  UInt32 => UInt64
+  Float => Double
+  Other => CompileError["simd/vec: cannot widen scalar element type ", Other]
+}
+
+///|
+/// Returns the compile-time lane count `N` after validating `(T, N)` via
+/// `ValidSimdWidth[T, N]`, lowering directly to an `Int32` literal.
+#graft.monomorph
+pub fn[T, const N : Int] vec_lanes() -> Int32 {
+  lane_count[ValidSimdWidth[T, N]]()
+}
+
+///|
+/// Constructs an all-zeros `Vec[T, N]` validated at compile time.
+#graft.monomorph
+pub fn[T, const N : Int] vec_zero() -> Vec[T, N] {
+  zero_vec[ValidSimdWidth[T, N]]()
+}
+
+///|
+/// Broadcasts scalar `x : T` across all `N` lanes of `Vec[T, N]`.
+#graft.monomorph
+pub fn[T, const N : Int] vec_splat(x : T) -> Vec[T, N] {
+  splat_vec[ValidSimdWidth[T, N]](x)
+}
+
+///|
+/// Lane-wise addition over compile-time-sized `Vec[T, N]`.
+#graft.monomorph
+pub fn[T, const N : Int] vec_add(a : Vec[T, N], b : Vec[T, N]) -> Vec[T, N] {
+  #inline match ValidSimdWidth[T, N] {
+    @simd.F32x4 => a + b
+    @simd.F32x8 => a + b
+    @simd.F64x2 => a + b
+    @simd.F64x4 => a + b
+    @simd.U8x16 => a + b
+    @simd.U8x32 => a + b
+    @simd.I16x8 => a + b
+    @simd.I16x16 => a + b
+    @simd.U16x8 => a + b
+    @simd.U16x16 => a + b
+    @simd.I32x4 => a + b
+    @simd.I32x8 => a + b
+    @simd.U32x4 => a + b
+    @simd.U32x8 => a + b
+    @simd.I64x2 => a + b
+    @simd.I64x4 => a + b
+    @simd.U64x2 => a + b
+    @simd.U64x4 => a + b
+    _ => @graft.compile_error!("simd/vec::vec_add: invalid (T, N)")
+  }
+}
+
+///|
+/// Lane-wise subtraction over compile-time-sized `Vec[T, N]`.
+#graft.monomorph
+pub fn[T, const N : Int] vec_sub(a : Vec[T, N], b : Vec[T, N]) -> Vec[T, N] {
+  #inline match ValidSimdWidth[T, N] {
+    @simd.F32x4 => a - b
+    @simd.F32x8 => a - b
+    @simd.F64x2 => a - b
+    @simd.F64x4 => a - b
+    @simd.U8x16 => a - b
+    @simd.U8x32 => a - b
+    @simd.I16x8 => a - b
+    @simd.I16x16 => a - b
+    @simd.U16x8 => a - b
+    @simd.U16x16 => a - b
+    @simd.I32x4 => a - b
+    @simd.I32x8 => a - b
+    @simd.U32x4 => a - b
+    @simd.U32x8 => a - b
+    @simd.I64x2 => a - b
+    @simd.I64x4 => a - b
+    @simd.U64x2 => a - b
+    @simd.U64x4 => a - b
+    _ => @graft.compile_error!("simd/vec::vec_sub: invalid (T, N)")
+  }
+}
+
+///|
+/// Lane-wise multiplication over compile-time-sized numeric `Vec[T, N]`.
+#graft.monomorph
+pub fn[T, const N : Int] vec_mul(a : Vec[T, N], b : Vec[T, N]) -> Vec[T, N] {
+  #inline match ValidSimdWidth[T, N] {
+    @simd.F32x4 => a * b
+    @simd.F32x8 => a * b
+    @simd.F64x2 => a * b
+    @simd.F64x4 => a * b
+    @simd.I16x8 => a * b
+    @simd.I16x16 => a * b
+    @simd.U16x8 => a * b
+    @simd.U16x16 => a * b
+    @simd.I32x4 => a * b
+    @simd.I32x8 => a * b
+    @simd.U32x4 => a * b
+    @simd.U32x8 => a * b
+    @simd.I64x2 => a * b
+    @simd.I64x4 => a * b
+    @simd.U64x2 => a * b
+    @simd.U64x4 => a * b
+    _ => @graft.compile_error!("simd/vec::vec_mul: unsupported (T, N)")
+  }
+}
+
+///|
+/// Horizontal sum over compile-time-sized `Vec[T, N]`.
+#graft.monomorph
+pub fn[T, const N : Int] vec_hsum(
+  v : Vec[T, N],
+) -> LaneOf[ValidSimdWidth[T, N]] {
+  hsum_vec[ValidSimdWidth[T, N]](v)
+}
+
+///|
+/// Horizontal dot product over compile-time-sized `Vec[T, N]`.
+#graft.monomorph
+pub fn[T, const N : Int] vec_dot(
+  a : Vec[T, N],
+  b : Vec[T, N],
+) -> LaneOf[ValidSimdWidth[T, N]] {
+  dot_vec[ValidSimdWidth[T, N]](a, b)
+}
+
+///|
+/// Lane-wise equality comparison over `Vec[T, N]` returning `MaskFor[T, N]`.
+#graft.monomorph
+pub fn[T, const N : Int] vec_eq(a : Vec[T, N], b : Vec[T, N]) -> MaskFor[T, N] {
+  eq_vec[ValidSimdWidth[T, N]](a, b)
+}
+
+///|
+/// Lane-wise less-than comparison over `Vec[T, N]` returning `MaskFor[T, N]`.
+#graft.monomorph
+pub fn[T, const N : Int] vec_lt(a : Vec[T, N], b : Vec[T, N]) -> MaskFor[T, N] {
+  lt_vec[ValidSimdWidth[T, N]](a, b)
+}
+
+///|
+/// Branchless lane selection over `Vec[T, N]` using `MaskFor[T, N]`.
+#graft.monomorph
+pub fn[T, const N : Int] vec_select(
+  mask : MaskFor[T, N],
+  if_true : Vec[T, N],
+  if_false : Vec[T, N],
+) -> Vec[T, N] {
+  select_vec[ValidSimdWidth[T, N]](mask, if_true, if_false)
+}
+
+///|
+/// Branchless clamp over compile-time-sized `Vec[T, N]`.
+#graft.monomorph
+pub fn[T, const N : Int] vec_clamp(
+  v : Vec[T, N],
+  lo : Vec[T, N],
+  hi : Vec[T, N],
+) -> Vec[T, N] {
+  clamp_vec[ValidSimdWidth[T, N]](v, lo, hi)
+}

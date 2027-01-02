@@ -1,0 +1,27 @@
+import {
+  "moonbitlang/core/simd" @core_simd,
+}
+
+#cfg(target="native")
+import {
+  "graft-contrib/simd/internal/cpu",
+}
+
+import {
+  "moonbitlang/core/bench",
+  "moonbitlang/core/math",
+} for "test"
+
+pkgtype(kind: "library")
+
+supported_targets = "all"
+
+warnings = "-alert_experimental"
+
+options(
+  "allow-experimental-packages": true,
+  targets: {
+    "_gmbt_level_native.mbt": [ "native" ],
+    "_gmbt_level_fallback.mbt": [ "wasm", "wasm-gc", "js" ],
+  },
+)

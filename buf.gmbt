@@ -1,0 +1,151 @@
+///|
+/// Contiguous little-endian `Float` buffer backed by `FixedArray[Byte]`.
+#@simd_gen.le_codecs
+#@simd_gen.packed_buf(
+  elem="Float",
+  elem_bytes=4,
+  vec128="F32x4",
+  vec256="F32x8",
+  from_array=true,
+  from_bytes=true,
+  to_array=true,
+  copy_from=true,
+  as_bytes=true,
+  load128=true,
+  store128=true,
+  unsafe128=true,
+  load256=true,
+  store256=true,
+  unsafe256=true,
+)
+#valtype
+struct F32Buf {
+  data : FixedArray[Byte]
+  len : Int32
+}
+
+///|
+/// Contiguous little-endian `Int32` buffer backed by `FixedArray[Byte]`.
+#@simd_gen.packed_buf(
+  elem="Int32",
+  elem_bytes=4,
+  vec128="I32x4",
+  vec256="I32x8",
+  from_array=true,
+  from_bytes=true,
+  to_array=true,
+  copy_from=true,
+  as_bytes=true,
+  load128=true,
+  store128=true,
+  unsafe128=true,
+  load256=true,
+  store256=true,
+  unsafe256=true,
+  alt_u32x4=true,
+)
+#valtype
+struct I32Buf {
+  data : FixedArray[Byte]
+  len : Int32
+}
+
+///|
+/// Contiguous little-endian `UInt32` buffer backed by `FixedArray[Byte]`.
+#@simd_gen.packed_buf(
+  elem="UInt32",
+  elem_bytes=4,
+  vec128="U32x4",
+  vec256="U32x8",
+  from_array=true,
+  to_array=true,
+  as_bytes=true,
+  load128=true,
+  store128=true,
+  load256=true,
+  store256=true,
+)
+#valtype
+struct U32Buf {
+  data : FixedArray[Byte]
+  len : Int32
+}
+
+///|
+/// Contiguous little-endian `Double` buffer backed by `FixedArray[Byte]`.
+#@simd_gen.packed_buf(
+  elem="Double",
+  elem_bytes=8,
+  vec128="F64x2",
+  vec256="F64x4",
+  from_array=true,
+  from_bytes=true,
+  to_array=true,
+  copy_from=true,
+  as_bytes=true,
+  load128=true,
+  store128=true,
+  unsafe128=true,
+  load256=true,
+  store256=true,
+)
+#valtype
+struct F64Buf {
+  data : FixedArray[Byte]
+  len : Int32
+}
+
+///|
+/// Contiguous little-endian `Int64` buffer backed by `FixedArray[Byte]`.
+#@simd_gen.packed_buf(
+  elem="Int64",
+  elem_bytes=8,
+  vec128="I64x2",
+  vec256="I64x4",
+  from_array=true,
+  load128=true,
+  load256=true,
+)
+#valtype
+struct I64Buf {
+  data : FixedArray[Byte]
+  len : Int32
+}
+
+///|
+/// Contiguous little-endian `UInt64` buffer backed by `FixedArray[Byte]`.
+#@simd_gen.packed_buf(
+  elem="UInt64",
+  elem_bytes=8,
+  vec128="U64x2",
+  vec256="U64x4",
+  load256=true,
+)
+#valtype
+struct U64Buf {
+  data : FixedArray[Byte]
+  len : Int32
+}
+
+///|
+/// Contiguous little-endian `Int16` buffer backed by `FixedArray[Byte]`.
+#@simd_gen.packed_buf(elem="Int16", elem_bytes=2, vec128="I16x8", load128=true,)
+#valtype
+struct I16Buf {
+  data : FixedArray[Byte]
+  len : Int32
+}
+
+///|
+/// Contiguous little-endian `UInt16` buffer backed by `FixedArray[Byte]`.
+#@simd_gen.packed_buf(
+  elem="UInt16",
+  elem_bytes=2,
+  vec128="U16x8",
+  load128=true,
+)
+#valtype
+struct U16Buf {
+  data : FixedArray[Byte]
+  len : Int32
+}

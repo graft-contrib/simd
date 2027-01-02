@@ -1,0 +1,7 @@
+import {
+  "graft-contrib/simd",
+}
+
+pkgtype(kind: "library")
+
+supported_targets = "all"

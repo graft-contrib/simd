@@ -1,0 +1,204 @@
+///|
+type ColonPair = #(lhs : String, rhs : String)
+
+///|
+type FloatBitSpec = #(
+  bits_ty : String,
+  sign_mask : String,
+  exp_mask : String,
+  abs_mask : String,
+)
+
+///|
+fn id(name : String) -> @elab.Ident {
+  @elab.Ident::raw(name)
+}
+
+///|
+fn str_lit(s : String) -> @elab.Lit {
+  @elab.Lit::str(s)
+}
+
+///|
+fn core_simd(fn_name : String) -> @elab.Ident {
+  @elab.Ident::pkg("moonbitlang/core/simd", fn_name)
+}
+
+///|
+fn cpu_pkg(fn_name : String) -> @elab.Ident {
+  @elab.Ident::pkg("graft-contrib/simd/internal/cpu", fn_name)
+}
+
+///|
+fn doc_quote(text : String) -> @elab.Quote {
+  @elab.Quote::doc(text)
+}
+
+///|
+fn finish_items(items : Array[@elab.Quote], detail : String) -> @elab.DeclOut {
+  @elab.DeclOut::items(@elab.Quote::items(items), detail~)
+}
+
+///|
+fn[T] fail_diag(
+  msg : String,
+  span~ : @elab.Span = @elab.Span::empty(),
+) -> T raise @elab.ElabFail {
+  raise @elab.ElabFail::Failed(@elab.Diag::error(msg, span~))
+}
+
+///|
+fn require_struct_attr(site : @elab.DeclSite, macro_name : String) -> (
+  String,
+  @elab.Syntax,
+  @elab.Span,
+) raise @elab.ElabFail {
+  guard site is Attr(target~, args~, span~, ..) else {
+    fail_diag("simd_gen::\{macro_name} must be attached to a struct")
+  }
+  guard target is Struct(sv) else {
+    fail_diag("simd_gen::\{macro_name} must be attached to a struct", span~)
+  }
+  (sv.name, args, span)
+}
+
+///|
+fn parse_attr_kv(
+  args : @elab.Syntax,
+) -> Map[String, String] raise @elab.ElabFail {
+  let out : Map[String, String] = Map([])
+  for arg in @schema.parse_attr_args(args) {
+    match arg {
+      Pos(raw~, ..) => {
+        let k = raw.trim().to_owned()
+        if !k.is_empty() {
+          out[k] = "true"
+        }
+      }
+      Kv(key~, val~, ..) => {
+        let trimmed = val.trim().to_owned()
+        out[key] = @elab.unescape_string_lit(trimmed).unwrap_or(trimmed)
+      }
+    }
+  }
+  out
+}
+
+///|
+fn arg_str(
+  args : Map[String, String],
+  key : String,
+  default : String,
+) -> String {
+  args.get(key).unwrap_or(default)
+}
+
+///|
+fn arg_bool(args : Map[String, String], key : String) -> Bool {
+  args.get(key).unwrap_or("false") == "true"
+}
+
+///|
+fn split_colon(s : String) -> ColonPair? {
+  match s.find(":") {
+    Some(idx) => {
+      let lhs = s.clamped_view(start=0, end=idx).to_owned().trim().to_owned()
+      let rhs = s.clamped_view(
+        start=idx + 1,
+        end=s.length(),
+      ).to_owned().trim().to_owned()
+      Some(#(lhs~, rhs~))
+    }
+    None => None
+  }
+}
+
+///|
+fn parse_float_bit_spec(s : String) -> FloatBitSpec? {
+  let parts : Array[String] = []
+  for part in s.split(":") {
+    parts.push(part.to_owned().trim().to_owned())
+  }
+  if parts.length() != 4 {
+    return None
+  }
+  Some(
+    #(
+      bits_ty = parts[0],
+      sign_mask = parts[1],
+      exp_mask = parts[2],
+      abs_mask = parts[3],
+    ),
+  )
+}
+
+///|
+fn parse_uint_lit(s : String) -> @elab.Lit? {
+  let t = s.trim().to_owned()
+  let (body, is_u64) = if t.has_suffix("UL") || t.has_suffix("ul") {
+    (t.clamped_view(start=0, end=t.length() - 2).to_owned(), true)
+  } else if t.has_suffix("U") || t.has_suffix("u") {
+    (t.clamped_view(start=0, end=t.length() - 1).to_owned(), false)
+  } else {
+    return None
+  }
+  let (digits, is_hex) = if body.has_prefix("0x") || body.has_prefix("0X") {
+    (body.clamped_view(start=2, end=body.length()).to_owned(), true)
+  } else {
+    (body, false)
+  }
+  if digits.is_empty() {
+    return None
+  }
+  if is_u64 {
+    let mut acc : UInt64 = 0UL
+    let mut count = 0
+    for i in 0..<digits.length() {
+      let cu = digits.code_unit_at(i).to_int()
+      if cu == 95 {
+        continue
+      }
+      let d = if cu >= 48 && cu <= 57 {
+        cu - 48
+      } else if is_hex && cu >= 65 && cu <= 70 {
+        cu - 55
+      } else if is_hex && cu >= 97 && cu <= 102 { cu - 87 } else { return None }
+      acc = if is_hex {
+        (acc << 4) | d.to_uint64()
+      } else {
+        acc * 10UL + d.to_uint64()
+      }
+      count += 1
+    }
+    if count == 0 {
+      None
+    } else {
+      Some(@elab.Lit::uint64(acc))
+    }
+  } else {
+    let mut acc : UInt32 = 0U
+    let mut count = 0
+    for i in 0..<digits.length() {
+      let cu = digits.code_unit_at(i).to_int()
+      if cu == 95 {
+        continue
+      }
+      let d = if cu >= 48 && cu <= 57 {
+        cu - 48
+      } else if is_hex && cu >= 65 && cu <= 70 {
+        cu - 55
+      } else if is_hex && cu >= 97 && cu <= 102 { cu - 87 } else { return None }
+      acc = if is_hex {
+        (acc << 4) | d.reinterpret_as_uint()
+      } else {
+        acc * 10U + d.reinterpret_as_uint()
+      }
+      count += 1
+    }
+    if count == 0 {
+      None
+    } else {
+      Some(@elab.Lit::uint(acc))
+    }
+  }
+}

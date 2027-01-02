@@ -1,0 +1,1461 @@
+///|
+/// Compile-time Match Type mapping any `@simd.SimdLane` scalar element type `T`
+/// to its 128-bit typed lane mask (`Mask8x16`..`Mask64x2`).
+pub type ElemMask[T] = match T {
+  Float => @simd.Mask32x4
+  Double => @simd.Mask64x2
+  Int32 => @simd.Mask32x4
+  UInt32 => @simd.Mask32x4
+  Byte => @simd.Mask8x16
+  Int16 => @simd.Mask16x8
+  UInt16 => @simd.Mask16x8
+  Int64 => @simd.Mask64x2
+  UInt64 => @simd.Mask64x2
+  Other => CompileError["simd/vec: unsupported scalar element type for ElemMask: ", Other]
+}
+
+///|
+/// Compile-time Match Type mapping any `@simd.SimdLane` scalar element type `T`
+/// to its columnar reduction accumulator type (where `Byte` widens to `UInt32`
+/// to avoid 16-bit overflow across long columns, `Int16 => Int32`,
+/// `UInt16 => UInt32`, `Int32 => Int64`, `UInt32 => UInt64`, `Float => Double`,
+/// and 64-bit types stay 64-bit).
+///
+/// Contrast with `WidenElem[T]`, which performs 2x hardware lane widening
+/// (`Byte => UInt16`).
+pub type ElemAccum[T] = match T {
+  Float => Double
+  Double => Double
+  Int32 => Int64
+  UInt32 => UInt64
+  Byte => UInt32
+  Int16 => Int32
+  UInt16 => UInt32
+  Int64 => Int64
+  UInt64 => UInt64
+  Other => CompileError["simd/vec: unsupported scalar element type for ElemAccum: ", Other]
+}
+
+// Direct SIMD-accelerated columnar kernels (invoked via monomorph)
+
+///|
+pub fn col_sum_f32(col : Array[Float]) -> Double {
+  let n = col.length()
+  let mut acc_lo = @simd.F64x2::zero()
+  let mut acc_hi = @simd.F64x2::zero()
+  let mut i = 0
+  while n - i >= 4 {
+    let v = @simd.F32x4::new(col[i], col[i + 1], col[i + 2], col[i + 3])
+    acc_lo = acc_lo + v.to_f64_lo()
+    acc_hi = acc_hi + v.to_f64_hi()
+    i += 4
+  }
+  let mut sum = (acc_lo + acc_hi).hsum()
+  while i < n {
+    sum += col[i].to_double()
+    i += 1
+  }
+  sum
+}
+
+///|
+pub fn col_dot_f32(a : Array[Float], b : Array[Float]) -> Double {
+  let n = if a.length() < b.length() { a.length() } else { b.length() }
+  let mut acc_lo = @simd.F64x2::zero()
+  let mut acc_hi = @simd.F64x2::zero()
+  let mut i = 0
+  while n - i >= 4 {
+    let va = @simd.F32x4::new(a[i], a[i + 1], a[i + 2], a[i + 3])
+    let vb = @simd.F32x4::new(b[i], b[i + 1], b[i + 2], b[i + 3])
+    acc_lo = va.to_f64_lo().mul_add(vb.to_f64_lo(), acc_lo)
+    acc_hi = va.to_f64_hi().mul_add(vb.to_f64_hi(), acc_hi)
+    i += 4
+  }
+  let mut sum = (acc_lo + acc_hi).hsum()
+  while i < n {
+    sum += a[i].to_double() * b[i].to_double()
+    i += 1
+  }
+  sum
+}
+
+///|
+pub fn col_scale_f32(col : Array[Float], factor : Float) -> Array[Float] {
+  let n = col.length()
+  let out : Array[Float] = Array(capacity=n)
+  let vf = @simd.F32x4::splat(factor)
+  let mut i = 0
+  while n - i >= 4 {
+    let v = @simd.F32x4::new(col[i], col[i + 1], col[i + 2], col[i + 3]) * vf
+    out.push(v.lane(0))
+    out.push(v.lane(1))
+    out.push(v.lane(2))
+    out.push(v.lane(3))
+    i += 4
+  }
+  while i < n {
+    out.push(col[i] * factor)
+    i += 1
+  }
+  out
+}
+
+///|
+pub fn col_add_f32(a : Array[Float], b : Array[Float]) -> Array[Float] {
+  let n = if a.length() < b.length() { a.length() } else { b.length() }
+  let out : Array[Float] = Array(capacity=n)
+  let mut i = 0
+  while n - i >= 4 {
+    let s = @simd.F32x4::new(a[i], a[i + 1], a[i + 2], a[i + 3]) +
+      @simd.F32x4::new(b[i], b[i + 1], b[i + 2], b[i + 3])
+    out.push(s.lane(0))
+    out.push(s.lane(1))
+    out.push(s.lane(2))
+    out.push(s.lane(3))
+    i += 4
+  }
+  while i < n {
+    out.push(a[i] + b[i])
+    i += 1
+  }
+  out
+}
+
+///|
+pub fn col_sum_f64(col : Array[Double]) -> Double {
+  let n = col.length()
+  let mut acc = @simd.F64x2::zero()
+  let mut i = 0
+  while n - i >= 2 {
+    acc = acc + @simd.F64x2::new(col[i], col[i + 1])
+    i += 2
+  }
+  let mut sum = acc.hsum()
+  while i < n {
+    sum += col[i]
+    i += 1
+  }
+  sum
+}
+
+///|
+pub fn col_dot_f64(a : Array[Double], b : Array[Double]) -> Double {
+  let n = if a.length() < b.length() { a.length() } else { b.length() }
+  let mut acc = @simd.F64x2::zero()
+  let mut i = 0
+  while n - i >= 2 {
+    acc = @simd.F64x2::new(a[i], a[i + 1]).mul_add(
+      @simd.F64x2::new(b[i], b[i + 1]),
+      acc,
+    )
+    i += 2
+  }
+  let mut sum = acc.hsum()
+  while i < n {
+    sum += a[i] * b[i]
+    i += 1
+  }
+  sum
+}
+
+///|
+pub fn col_scale_f64(col : Array[Double], factor : Double) -> Array[Double] {
+  let n = col.length()
+  let out : Array[Double] = Array(capacity=n)
+  let vf = @simd.F64x2::splat(factor)
+  let mut i = 0
+  while n - i >= 2 {
+    let v = @simd.F64x2::new(col[i], col[i + 1]) * vf
+    out.push(v.lane(0))
+    out.push(v.lane(1))
+    i += 2
+  }
+  while i < n {
+    out.push(col[i] * factor)
+    i += 1
+  }
+  out
+}
+
+///|
+pub fn col_add_f64(a : Array[Double], b : Array[Double]) -> Array[Double] {
+  let n = if a.length() < b.length() { a.length() } else { b.length() }
+  let out : Array[Double] = Array(capacity=n)
+  let mut i = 0
+  while n - i >= 2 {
+    let s = @simd.F64x2::new(a[i], a[i + 1]) + @simd.F64x2::new(b[i], b[i + 1])
+    out.push(s.lane(0))
+    out.push(s.lane(1))
+    i += 2
+  }
+  while i < n {
+    out.push(a[i] + b[i])
+    i += 1
+  }
+  out
+}
+
+///|
+pub fn col_sum_i32(col : Array[Int32]) -> Int64 {
+  let n = col.length()
+  let mut acc_lo = @simd.I64x2::zero()
+  let mut acc_hi = @simd.I64x2::zero()
+  let mut i = 0
+  while n - i >= 4 {
+    let v = @simd.I32x4::new(col[i], col[i + 1], col[i + 2], col[i + 3])
+    acc_lo = acc_lo + v.widen_lo_i64()
+    acc_hi = acc_hi + v.widen_hi_i64()
+    i += 4
+  }
+  let mut sum = (acc_lo + acc_hi).hsum()
+  while i < n {
+    sum += col[i].to_int64()
+    i += 1
+  }
+  sum
+}
+
+///|
+pub fn col_dot_i32(a : Array[Int32], b : Array[Int32]) -> Int64 {
+  let n = if a.length() < b.length() { a.length() } else { b.length() }
+  let mut acc_lo = @simd.I64x2::zero()
+  let mut acc_hi = @simd.I64x2::zero()
+  let mut i = 0
+  while n - i >= 4 {
+    let va = @simd.I32x4::new(a[i], a[i + 1], a[i + 2], a[i + 3])
+    let vb = @simd.I32x4::new(b[i], b[i + 1], b[i + 2], b[i + 3])
+    acc_lo = acc_lo + va.extmul_lo_i64(vb)
+    acc_hi = acc_hi + va.extmul_hi_i64(vb)
+    i += 4
+  }
+  let mut sum = (acc_lo + acc_hi).hsum()
+  while i < n {
+    sum += a[i].to_int64() * b[i].to_int64()
+    i += 1
+  }
+  sum
+}
+
+///|
+pub fn col_scale_i32(col : Array[Int32], factor : Int32) -> Array[Int32] {
+  let n = col.length()
+  let out : Array[Int32] = Array(capacity=n)
+  let vf = @simd.I32x4::splat(factor)
+  let mut i = 0
+  while n - i >= 4 {
+    let v = @simd.I32x4::new(col[i], col[i + 1], col[i + 2], col[i + 3]) * vf
+    out.push(v.lane(0))
+    out.push(v.lane(1))
+    out.push(v.lane(2))
+    out.push(v.lane(3))
+    i += 4
+  }
+  while i < n {
+    out.push(col[i] * factor)
+    i += 1
+  }
+  out
+}
+
+///|
+pub fn col_add_i32(a : Array[Int32], b : Array[Int32]) -> Array[Int32] {
+  let n = if a.length() < b.length() { a.length() } else { b.length() }
+  let out : Array[Int32] = Array(capacity=n)
+  let mut i = 0
+  while n - i >= 4 {
+    let s = @simd.I32x4::new(a[i], a[i + 1], a[i + 2], a[i + 3]) +
+      @simd.I32x4::new(b[i], b[i + 1], b[i + 2], b[i + 3])
+    out.push(s.lane(0))
+    out.push(s.lane(1))
+    out.push(s.lane(2))
+    out.push(s.lane(3))
+    i += 4
+  }
+  while i < n {
+    out.push(a[i] + b[i])
+    i += 1
+  }
+  out
+}
+
+///|
+pub fn col_sum_u32(col : Array[UInt32]) -> UInt64 {
+  let n = col.length()
+  let mut acc_lo = @simd.U64x2::zero()
+  let mut acc_hi = @simd.U64x2::zero()
+  let mut i = 0
+  while n - i >= 4 {
+    let v = @simd.U32x4::new(col[i], col[i + 1], col[i + 2], col[i + 3])
+    acc_lo = acc_lo + v.widen_lo_u64()
+    acc_hi = acc_hi + v.widen_hi_u64()
+    i += 4
+  }
+  let mut sum = (acc_lo + acc_hi).hsum()
+  while i < n {
+    sum += col[i].to_uint64()
+    i += 1
+  }
+  sum
+}
+
+///|
+pub fn col_dot_u32(a : Array[UInt32], b : Array[UInt32]) -> UInt64 {
+  let n = if a.length() < b.length() { a.length() } else { b.length() }
+  let mut acc_lo = @simd.U64x2::zero()
+  let mut acc_hi = @simd.U64x2::zero()
+  let mut i = 0
+  while n - i >= 4 {
+    let va = @simd.U32x4::new(a[i], a[i + 1], a[i + 2], a[i + 3])
+    let vb = @simd.U32x4::new(b[i], b[i + 1], b[i + 2], b[i + 3])
+    acc_lo = acc_lo + va.extmul_lo_u64(vb)
+    acc_hi = acc_hi + va.extmul_hi_u64(vb)
+    i += 4
+  }
+  let mut sum = (acc_lo + acc_hi).hsum()
+  while i < n {
+    sum += a[i].to_uint64() * b[i].to_uint64()
+    i += 1
+  }
+  sum
+}
+
+///|
+pub fn col_scale_u32(col : Array[UInt32], factor : UInt32) -> Array[UInt32] {
+  let n = col.length()
+  let out : Array[UInt32] = Array(capacity=n)
+  let vf = @simd.U32x4::splat(factor)
+  let mut i = 0
+  while n - i >= 4 {
+    let v = @simd.U32x4::new(col[i], col[i + 1], col[i + 2], col[i + 3]) * vf
+    out.push(v.lane(0))
+    out.push(v.lane(1))
+    out.push(v.lane(2))
+    out.push(v.lane(3))
+    i += 4
+  }
+  while i < n {
+    out.push(col[i] * factor)
+    i += 1
+  }
+  out
+}
+
+///|
+pub fn col_add_u32(a : Array[UInt32], b : Array[UInt32]) -> Array[UInt32] {
+  let n = if a.length() < b.length() { a.length() } else { b.length() }
+  let out : Array[UInt32] = Array(capacity=n)
+  let mut i = 0
+  while n - i >= 4 {
+    let s = @simd.U32x4::new(a[i], a[i + 1], a[i + 2], a[i + 3]) +
+      @simd.U32x4::new(b[i], b[i + 1], b[i + 2], b[i + 3])
+    out.push(s.lane(0))
+    out.push(s.lane(1))
+    out.push(s.lane(2))
+    out.push(s.lane(3))
+    i += 4
+  }
+  while i < n {
+    out.push(a[i] + b[i])
+    i += 1
+  }
+  out
+}
+
+///|
+pub fn col_sum_u8(col : Array[Byte]) -> UInt32 {
+  let n = col.length()
+  let mut acc = @simd.U32x4::zero()
+  let mut i = 0
+  while n - i >= 16 {
+    let v = @simd.U8x16::new(
+      col[i],
+      col[i + 1],
+      col[i + 2],
+      col[i + 3],
+      col[i + 4],
+      col[i + 5],
+      col[i + 6],
+      col[i + 7],
+      col[i + 8],
+      col[i + 9],
+      col[i + 10],
+      col[i + 11],
+      col[i + 12],
+      col[i + 13],
+      col[i + 14],
+      col[i + 15],
+    )
+    acc = acc + v.extadd_pairwise_u16().extadd_pairwise_u32()
+    i += 16
+  }
+  let mut sum = acc.hsum()
+  while i < n {
+    sum += col[i].to_uint()
+    i += 1
+  }
+  sum
+}
+
+///|
+pub fn col_dot_u8(a : Array[Byte], b : Array[Byte]) -> UInt32 {
+  let n = if a.length() < b.length() { a.length() } else { b.length() }
+  let mut acc = @simd.U32x4::zero()
+  let mut i = 0
+  while n - i >= 16 {
+    let va = @simd.U8x16::new(
+      a[i],
+      a[i + 1],
+      a[i + 2],
+      a[i + 3],
+      a[i + 4],
+      a[i + 5],
+      a[i + 6],
+      a[i + 7],
+      a[i + 8],
+      a[i + 9],
+      a[i + 10],
+      a[i + 11],
+      a[i + 12],
+      a[i + 13],
+      a[i + 14],
+      a[i + 15],
+    )
+    let vb = @simd.U8x16::new(
+      b[i],
+      b[i + 1],
+      b[i + 2],
+      b[i + 3],
+      b[i + 4],
+      b[i + 5],
+      b[i + 6],
+      b[i + 7],
+      b[i + 8],
+      b[i + 9],
+      b[i + 10],
+      b[i + 11],
+      b[i + 12],
+      b[i + 13],
+      b[i + 14],
+      b[i + 15],
+    )
+    acc = acc + va.extmul_lo_u16(vb).extadd_pairwise_u32() +
+      va.extmul_hi_u16(vb).extadd_pairwise_u32()
+    i += 16
+  }
+  let mut sum = acc.hsum()
+  while i < n {
+    sum += a[i].to_uint() * b[i].to_uint()
+    i += 1
+  }
+  sum
+}
+
+///|
+/// Scales every byte in `col` by `factor` using wrapping modulo-256 arithmetic
+/// (consistent with `col_scale_{i16,u16,i32,u32,i64,u64}` and `Vec[Byte, N]`
+/// wrapping semantics).
+pub fn col_scale_u8(col : Array[Byte], factor : Byte) -> Array[Byte] {
+  let n = col.length()
+  let out : Array[Byte] = Array(capacity=n)
+  let vf = @simd.U16x8::splat(factor.to_uint16())
+  let mask = @simd.U16x8::splat(0x00FFU.to_uint16())
+  let mut i = 0
+  while n - i >= 16 {
+    let v = @simd.U8x16::new(
+      col[i],
+      col[i + 1],
+      col[i + 2],
+      col[i + 3],
+      col[i + 4],
+      col[i + 5],
+      col[i + 6],
+      col[i + 7],
+      col[i + 8],
+      col[i + 9],
+      col[i + 10],
+      col[i + 11],
+      col[i + 12],
+      col[i + 13],
+      col[i + 14],
+      col[i + 15],
+    )
+    let packed = ((v.widen_lo_u16() * vf) & mask).narrow_u8(
+      (v.widen_hi_u16() * vf) & mask,
+    )
+    for lane in 0..<16 {
+      out.push(packed.lane(lane))
+    }
+    i += 16
+  }
+  while i < n {
+    out.push((col[i].to_int() * factor.to_int()).to_byte())
+    i += 1
+  }
+  out
+}
+
+///|
+/// Elementwise wrapping modulo-256 byte addition (consistent with
+/// `col_add_{i16,u16,i32,u32,i64,u64}` and `vec_add[Byte, 16]`; use
+/// `add_sat_byte_vec` / `@simd.U8x16::add_sat` for saturating byte addition).
+pub fn col_add_u8(a : Array[Byte], b : Array[Byte]) -> Array[Byte] {
+  let n = if a.length() < b.length() { a.length() } else { b.length() }
+  let out : Array[Byte] = Array(capacity=n)
+  let mut i = 0
+  while n - i >= 16 {
+    let va = @simd.U8x16::new(
+      a[i],
+      a[i + 1],
+      a[i + 2],
+      a[i + 3],
+      a[i + 4],
+      a[i + 5],
+      a[i + 6],
+      a[i + 7],
+      a[i + 8],
+      a[i + 9],
+      a[i + 10],
+      a[i + 11],
+      a[i + 12],
+      a[i + 13],
+      a[i + 14],
+      a[i + 15],
+    )
+    let vb = @simd.U8x16::new(
+      b[i],
+      b[i + 1],
+      b[i + 2],
+      b[i + 3],
+      b[i + 4],
+      b[i + 5],
+      b[i + 6],
+      b[i + 7],
+      b[i + 8],
+      b[i + 9],
+      b[i + 10],
+      b[i + 11],
+      b[i + 12],
+      b[i + 13],
+      b[i + 14],
+      b[i + 15],
+    )
+    let s = va + vb
+    for lane in 0..<16 {
+      out.push(s.lane(lane))
+    }
+    i += 16
+  }
+  while i < n {
+    out.push((a[i].to_int() + b[i].to_int()).to_byte())
+    i += 1
+  }
+  out
+}
+
+///|
+pub fn col_sum_i16(col : Array[Int16]) -> Int32 {
+  let n = col.length()
+  let mut acc_lo = @simd.I32x4::zero()
+  let mut acc_hi = @simd.I32x4::zero()
+  let mut i = 0
+  while n - i >= 8 {
+    let v = @simd.I16x8::new(
+      col[i],
+      col[i + 1],
+      col[i + 2],
+      col[i + 3],
+      col[i + 4],
+      col[i + 5],
+      col[i + 6],
+      col[i + 7],
+    )
+    acc_lo = acc_lo + v.widen_lo_i32()
+    acc_hi = acc_hi + v.widen_hi_i32()
+    i += 8
+  }
+  let mut sum = (acc_lo + acc_hi).hsum()
+  while i < n {
+    sum += col[i].to_int()
+    i += 1
+  }
+  sum
+}
+
+///|
+pub fn col_dot_i16(a : Array[Int16], b : Array[Int16]) -> Int32 {
+  let n = if a.length() < b.length() { a.length() } else { b.length() }
+  let mut acc = @simd.I32x4::zero()
+  let mut i = 0
+  while n - i >= 8 {
+    let va = @simd.I16x8::new(
+      a[i],
+      a[i + 1],
+      a[i + 2],
+      a[i + 3],
+      a[i + 4],
+      a[i + 5],
+      a[i + 6],
+      a[i + 7],
+    )
+    let vb = @simd.I16x8::new(
+      b[i],
+      b[i + 1],
+      b[i + 2],
+      b[i + 3],
+      b[i + 4],
+      b[i + 5],
+      b[i + 6],
+      b[i + 7],
+    )
+    acc = acc + va.dot_i32(vb)
+    i += 8
+  }
+  let mut sum = acc.hsum()
+  while i < n {
+    sum += a[i].to_int() * b[i].to_int()
+    i += 1
+  }
+  sum
+}
+
+///|
+pub fn col_scale_i16(col : Array[Int16], factor : Int16) -> Array[Int16] {
+  let n = col.length()
+  let out : Array[Int16] = Array(capacity=n)
+  let vf = @simd.I16x8::splat(factor)
+  let mut i = 0
+  while n - i >= 8 {
+    let v = @simd.I16x8::new(
+      col[i],
+      col[i + 1],
+      col[i + 2],
+      col[i + 3],
+      col[i + 4],
+      col[i + 5],
+      col[i + 6],
+      col[i + 7],
+    ) *
+      vf
+    for lane in 0..<8 {
+      out.push(v.lane(lane))
+    }
+    i += 8
+  }
+  while i < n {
+    out.push(Int16::from_int(col[i].to_int() * factor.to_int()))
+    i += 1
+  }
+  out
+}
+
+///|
+pub fn col_add_i16(a : Array[Int16], b : Array[Int16]) -> Array[Int16] {
+  let n = if a.length() < b.length() { a.length() } else { b.length() }
+  let out : Array[Int16] = Array(capacity=n)
+  let mut i = 0
+  while n - i >= 8 {
+    let va = @simd.I16x8::new(
+      a[i],
+      a[i + 1],
+      a[i + 2],
+      a[i + 3],
+      a[i + 4],
+      a[i + 5],
+      a[i + 6],
+      a[i + 7],
+    )
+    let vb = @simd.I16x8::new(
+      b[i],
+      b[i + 1],
+      b[i + 2],
+      b[i + 3],
+      b[i + 4],
+      b[i + 5],
+      b[i + 6],
+      b[i + 7],
+    )
+    let s = va + vb
+    for lane in 0..<8 {
+      out.push(s.lane(lane))
+    }
+    i += 8
+  }
+  while i < n {
+    out.push(Int16::from_int(a[i].to_int() + b[i].to_int()))
+    i += 1
+  }
+  out
+}
+
+///|
+pub fn col_sum_u16(col : Array[UInt16]) -> UInt32 {
+  let n = col.length()
+  let mut acc = @simd.U32x4::zero()
+  let mut i = 0
+  while n - i >= 8 {
+    let v = @simd.U16x8::new(
+      col[i],
+      col[i + 1],
+      col[i + 2],
+      col[i + 3],
+      col[i + 4],
+      col[i + 5],
+      col[i + 6],
+      col[i + 7],
+    )
+    acc = acc + v.extadd_pairwise_u32()
+    i += 8
+  }
+  let mut sum = acc.hsum()
+  while i < n {
+    sum += col[i].to_uint()
+    i += 1
+  }
+  sum
+}
+
+///|
+pub fn col_dot_u16(a : Array[UInt16], b : Array[UInt16]) -> UInt32 {
+  let n = if a.length() < b.length() { a.length() } else { b.length() }
+  let mut acc_lo = @simd.U32x4::zero()
+  let mut acc_hi = @simd.U32x4::zero()
+  let mut i = 0
+  while n - i >= 8 {
+    let va = @simd.U16x8::new(
+      a[i],
+      a[i + 1],
+      a[i + 2],
+      a[i + 3],
+      a[i + 4],
+      a[i + 5],
+      a[i + 6],
+      a[i + 7],
+    )
+    let vb = @simd.U16x8::new(
+      b[i],
+      b[i + 1],
+      b[i + 2],
+      b[i + 3],
+      b[i + 4],
+      b[i + 5],
+      b[i + 6],
+      b[i + 7],
+    )
+    acc_lo = acc_lo + va.extmul_lo_u32(vb)
+    acc_hi = acc_hi + va.extmul_hi_u32(vb)
+    i += 8
+  }
+  let mut sum = (acc_lo + acc_hi).hsum()
+  while i < n {
+    sum += a[i].to_uint() * b[i].to_uint()
+    i += 1
+  }
+  sum
+}
+
+///|
+pub fn col_scale_u16(col : Array[UInt16], factor : UInt16) -> Array[UInt16] {
+  let n = col.length()
+  let out : Array[UInt16] = Array(capacity=n)
+  let vf = @simd.U16x8::splat(factor)
+  let mut i = 0
+  while n - i >= 8 {
+    let v = @simd.U16x8::new(
+      col[i],
+      col[i + 1],
+      col[i + 2],
+      col[i + 3],
+      col[i + 4],
+      col[i + 5],
+      col[i + 6],
+      col[i + 7],
+    ) *
+      vf
+    for lane in 0..<8 {
+      out.push(v.lane(lane))
+    }
+    i += 8
+  }
+  while i < n {
+    out.push((col[i].to_uint() * factor.to_uint()).to_uint16())
+    i += 1
+  }
+  out
+}
+
+///|
+pub fn col_add_u16(a : Array[UInt16], b : Array[UInt16]) -> Array[UInt16] {
+  let n = if a.length() < b.length() { a.length() } else { b.length() }
+  let out : Array[UInt16] = Array(capacity=n)
+  let mut i = 0
+  while n - i >= 8 {
+    let va = @simd.U16x8::new(
+      a[i],
+      a[i + 1],
+      a[i + 2],
+      a[i + 3],
+      a[i + 4],
+      a[i + 5],
+      a[i + 6],
+      a[i + 7],
+    )
+    let vb = @simd.U16x8::new(
+      b[i],
+      b[i + 1],
+      b[i + 2],
+      b[i + 3],
+      b[i + 4],
+      b[i + 5],
+      b[i + 6],
+      b[i + 7],
+    )
+    let s = va + vb
+    for lane in 0..<8 {
+      out.push(s.lane(lane))
+    }
+    i += 8
+  }
+  while i < n {
+    out.push((a[i].to_uint() + b[i].to_uint()).to_uint16())
+    i += 1
+  }
+  out
+}
+
+///|
+pub fn col_sum_i64(col : Array[Int64]) -> Int64 {
+  let n = col.length()
+  let mut acc = @simd.I64x2::zero()
+  let mut i = 0
+  while n - i >= 2 {
+    acc = acc + @simd.I64x2::new(col[i], col[i + 1])
+    i += 2
+  }
+  let mut sum = acc.hsum()
+  while i < n {
+    sum += col[i]
+    i += 1
+  }
+  sum
+}
+
+///|
+pub fn col_dot_i64(a : Array[Int64], b : Array[Int64]) -> Int64 {
+  let n = if a.length() < b.length() { a.length() } else { b.length() }
+  let mut acc = @simd.I64x2::zero()
+  let mut i = 0
+  while n - i >= 2 {
+    acc = acc +
+      @simd.I64x2::new(a[i], a[i + 1]) * @simd.I64x2::new(b[i], b[i + 1])
+    i += 2
+  }
+  let mut sum = acc.hsum()
+  while i < n {
+    sum += a[i] * b[i]
+    i += 1
+  }
+  sum
+}
+
+///|
+pub fn col_scale_i64(col : Array[Int64], factor : Int64) -> Array[Int64] {
+  let n = col.length()
+  let out : Array[Int64] = Array(capacity=n)
+  let vf = @simd.I64x2::splat(factor)
+  let mut i = 0
+  while n - i >= 2 {
+    let v = @simd.I64x2::new(col[i], col[i + 1]) * vf
+    out.push(v.lane(0))
+    out.push(v.lane(1))
+    i += 2
+  }
+  while i < n {
+    out.push(col[i] * factor)
+    i += 1
+  }
+  out
+}
+
+///|
+pub fn col_add_i64(a : Array[Int64], b : Array[Int64]) -> Array[Int64] {
+  let n = if a.length() < b.length() { a.length() } else { b.length() }
+  let out : Array[Int64] = Array(capacity=n)
+  let mut i = 0
+  while n - i >= 2 {
+    let s = @simd.I64x2::new(a[i], a[i + 1]) + @simd.I64x2::new(b[i], b[i + 1])
+    out.push(s.lane(0))
+    out.push(s.lane(1))
+    i += 2
+  }
+  while i < n {
+    out.push(a[i] + b[i])
+    i += 1
+  }
+  out
+}
+
+///|
+pub fn col_sum_u64(col : Array[UInt64]) -> UInt64 {
+  let n = col.length()
+  let mut acc = @simd.U64x2::zero()
+  let mut i = 0
+  while n - i >= 2 {
+    acc = acc + @simd.U64x2::new(col[i], col[i + 1])
+    i += 2
+  }
+  let mut sum = acc.hsum()
+  while i < n {
+    sum += col[i]
+    i += 1
+  }
+  sum
+}
+
+///|
+pub fn col_dot_u64(a : Array[UInt64], b : Array[UInt64]) -> UInt64 {
+  let n = if a.length() < b.length() { a.length() } else { b.length() }
+  let mut acc = @simd.U64x2::zero()
+  let mut i = 0
+  while n - i >= 2 {
+    acc = acc +
+      @simd.U64x2::new(a[i], a[i + 1]) * @simd.U64x2::new(b[i], b[i + 1])
+    i += 2
+  }
+  let mut sum = acc.hsum()
+  while i < n {
+    sum += a[i] * b[i]
+    i += 1
+  }
+  sum
+}
+
+///|
+pub fn col_scale_u64(col : Array[UInt64], factor : UInt64) -> Array[UInt64] {
+  let n = col.length()
+  let out : Array[UInt64] = Array(capacity=n)
+  let vf = @simd.U64x2::splat(factor)
+  let mut i = 0
+  while n - i >= 2 {
+    let v = @simd.U64x2::new(col[i], col[i + 1]) * vf
+    out.push(v.lane(0))
+    out.push(v.lane(1))
+    i += 2
+  }
+  while i < n {
+    out.push(col[i] * factor)
+    i += 1
+  }
+  out
+}
+
+///|
+pub fn col_add_u64(a : Array[UInt64], b : Array[UInt64]) -> Array[UInt64] {
+  let n = if a.length() < b.length() { a.length() } else { b.length() }
+  let out : Array[UInt64] = Array(capacity=n)
+  let mut i = 0
+  while n - i >= 2 {
+    let s = @simd.U64x2::new(a[i], a[i + 1]) + @simd.U64x2::new(b[i], b[i + 1])
+    out.push(s.lane(0))
+    out.push(s.lane(1))
+    i += 2
+  }
+  while i < n {
+    out.push(a[i] + b[i])
+    i += 1
+  }
+  out
+}
+
+// Match Type projections over heterogeneous NamedTuples
+
+///|
+/// Projects `ElemMask[T]` across every field of a heterogeneous `NamedTuple`.
+pub type RowMasks[R : NamedTuple] = match R {
+  #() => #()
+  #(K : T, ..Rest) => #(K : ElemMask[T], ..RowMasks[Rest])
+}
+
+///|
+/// Projects `ElemAccum[T]` across every field of a heterogeneous `NamedTuple`.
+pub type RowAccum[R : NamedTuple] = match R {
+  #() => #()
+  #(K : T, ..Rest) => #(K : ElemAccum[T], ..RowAccum[Rest])
+}
+
+// #graft.monomorph + #inline match SIMD column kernels
+
+///|
+/// Promotes a single `@simd.SimdLane` scalar to its columnar accumulator type `ElemAccum[T]`.
+#graft.monomorph
+pub fn[T : @simd.SimdLane] elem_to_accum(x : T) -> ElemAccum[T] {
+  #inline match T {
+    Float => x.to_double()
+    Double => x
+    Int32 => x.to_int64()
+    UInt32 => x.to_uint64()
+    Byte => x.to_uint()
+    Int64 => x
+    UInt64 => x
+    Int16 => x.to_int()
+    UInt16 => x.to_uint()
+    _ => @graft.compile_error!("simd/vec::elem_to_accum: unsupported SimdLane")
+  }
+}
+
+///|
+/// Returns the default all-false `ElemMask[T]` for a `@simd.SimdLane` witness.
+#graft.monomorph
+pub fn[T : @simd.SimdLane] elem_zero_mask(_sample : T) -> ElemMask[T] {
+  #inline match T {
+    Float => @simd.Mask32x4::all_false()
+    Double => @simd.Mask64x2::all_false()
+    Int32 => @simd.Mask32x4::all_false()
+    UInt32 => @simd.Mask32x4::all_false()
+    Byte => @simd.Mask8x16::all_false()
+    Int64 => @simd.Mask64x2::all_false()
+    UInt64 => @simd.Mask64x2::all_false()
+    Int16 => @simd.Mask16x8::all_false()
+    UInt16 => @simd.Mask16x8::all_false()
+    _ => @graft.compile_error!("simd/vec::elem_zero_mask: unsupported SimdLane")
+  }
+}
+
+///|
+/// Monomorphized SIMD column sum over any `@simd.SimdLane` scalar array, lowering
+/// straight to the concrete vectorized accumulator with zero dictionary boxing.
+#graft.monomorph
+pub fn[T : @simd.SimdLane] elem_col_sum(col : Array[T]) -> ElemAccum[T] {
+  #inline match T {
+    Float => col_sum_f32(col)
+    Double => col_sum_f64(col)
+    Int32 => col_sum_i32(col)
+    UInt32 => col_sum_u32(col)
+    Byte => col_sum_u8(col)
+    Int16 => col_sum_i16(col)
+    UInt16 => col_sum_u16(col)
+    Int64 => col_sum_i64(col)
+    UInt64 => col_sum_u64(col)
+    _ =>
+      @graft.compile_error!("simd/vec::elem_col_sum: unsupported SimdLane type")
+  }
+}
+
+///|
+/// Monomorphized SIMD column dot product over any `@simd.SimdLane` scalar arrays.
+#graft.monomorph
+pub fn[T : @simd.SimdLane] elem_col_dot(
+  a : Array[T],
+  b : Array[T],
+) -> ElemAccum[T] {
+  #inline match T {
+    Float => col_dot_f32(a, b)
+    Double => col_dot_f64(a, b)
+    Int32 => col_dot_i32(a, b)
+    UInt32 => col_dot_u32(a, b)
+    Byte => col_dot_u8(a, b)
+    Int16 => col_dot_i16(a, b)
+    UInt16 => col_dot_u16(a, b)
+    Int64 => col_dot_i64(a, b)
+    UInt64 => col_dot_u64(a, b)
+    _ =>
+      @graft.compile_error!("simd/vec::elem_col_dot: unsupported SimdLane type")
+  }
+}
+
+///|
+/// Monomorphized SIMD column scale over any `@simd.SimdLane` scalar array.
+/// Integer columns use wrapping lane multiplication; float columns use IEEE-754.
+#graft.monomorph
+pub fn[T : @simd.SimdLane] elem_col_scale(
+  col : Array[T],
+  factor : T,
+) -> Array[T] {
+  #inline match T {
+    Float => col_scale_f32(col, factor)
+    Double => col_scale_f64(col, factor)
+    Int32 => col_scale_i32(col, factor)
+    UInt32 => col_scale_u32(col, factor)
+    Byte => col_scale_u8(col, factor)
+    Int16 => col_scale_i16(col, factor)
+    UInt16 => col_scale_u16(col, factor)
+    Int64 => col_scale_i64(col, factor)
+    UInt64 => col_scale_u64(col, factor)
+    _ =>
+      @graft.compile_error!(
+        "simd/vec::elem_col_scale: unsupported SimdLane type",
+      )
+  }
+}
+
+///|
+/// Monomorphized SIMD column elementwise addition over any `@simd.SimdLane` scalar arrays.
+/// Integer columns use wrapping lane addition (matching `Vec[T, N]` `+`); use
+/// `add_sat_byte_vec` for saturating byte addition.
+#graft.monomorph
+pub fn[T : @simd.SimdLane] elem_col_add(
+  a : Array[T],
+  b : Array[T],
+) -> Array[T] {
+  #inline match T {
+    Float => col_add_f32(a, b)
+    Double => col_add_f64(a, b)
+    Int32 => col_add_i32(a, b)
+    UInt32 => col_add_u32(a, b)
+    Byte => col_add_u8(a, b)
+    Int16 => col_add_i16(a, b)
+    UInt16 => col_add_u16(a, b)
+    Int64 => col_add_i64(a, b)
+    UInt64 => col_add_u64(a, b)
+    _ =>
+      @graft.compile_error!("simd/vec::elem_col_add: unsupported SimdLane type")
+  }
+}
+
+// FromStruct[T] + All[R, @simd.SimdLane] + SoaColumns kernels
+
+///|
+/// Maps every field of a `NamedTuple` row `R` to a parallel `Array` column.
+pub type SoaColumns[R : NamedTuple] = @tuple.Map[R, Array[_]]
+
+///|
+fn[R : NamedTuple] push_row(cols : SoaColumns[R], row : R) -> Unit {
+  #inline match R {
+    #() => ()
+    #(K : V, ..Rest) => {
+      let (col, rest_cols) = @tuple.split_head(cols)
+      let (v, rest_row) = @tuple.split_head(row)
+      col.push(v)
+      push_row[Rest](rest_cols, rest_row)
+    }
+  }
+}
+
+///|
+fn[R : NamedTuple] row_at(cols : SoaColumns[R], idx : Int) -> R {
+  #inline match R {
+    #() => #()
+    #(K : V, ..Rest) => {
+      let (col, rest_cols) = @tuple.split_head(cols)
+      @tuple.cons_named[K](col[idx], row_at[Rest](rest_cols, idx))
+    }
+  }
+}
+
+///|
+fn[R : NamedTuple] check_soa_len(cols : SoaColumns[R], expected : Int) -> Unit {
+  #inline match R {
+    #() => ()
+    #(K : V, ..Rest) => {
+      let (col, rest_cols) = @tuple.split_head(cols)
+      if col.length() != expected {
+        abort("simd/vec::soa_to_aos_struct: mismatched column lengths")
+      }
+      check_soa_len[Rest](rest_cols, expected)
+    }
+  }
+}
+
+///|
+fn[R : NamedTuple] soa_len(cols : SoaColumns[R]) -> Int {
+  #inline match R {
+    #() => 0
+    #(K : V, ..Rest) => {
+      let (col, rest_cols) = @tuple.split_head(cols)
+      let n = col.length()
+      check_soa_len[Rest](rest_cols, n)
+      n
+    }
+  }
+}
+
+///|
+fn[R : NamedTuple] new_soa_with_capacity(cap : Int) -> SoaColumns[R] {
+  #inline match R {
+    #() => #()
+    #(K : V, ..Rest) =>
+      @tuple.cons_named[K](
+        (Array(capacity=cap) : Array[V]),
+        new_soa_with_capacity[Rest](cap),
+      )
+  }
+}
+
+///|
+fn[T] aos_to_soa_struct_n(
+  items : Array[T],
+  n : Int,
+) -> SoaColumns[@tuple.FromStruct[T]] {
+  #inline match @tuple.FromStruct[T] {
+    R : NamedTuple => {
+      let cols = new_soa_with_capacity[R](n)
+      for i in 0..<n {
+        push_row[R](cols, @tuple.from_struct(items[i]))
+      }
+      cols
+    }
+    _ =>
+      @graft.compile_error!(
+        "simd/vec::aos_to_soa_struct requires an accessible record struct",
+      )
+  }
+}
+
+///|
+fn[T] soa_to_aos_with_len(
+  cols : SoaColumns[@tuple.FromStruct[T]],
+  n : Int,
+) -> Array[T] {
+  #inline match @tuple.FromStruct[T] {
+    R : NamedTuple => {
+      let out : Array[T] = Array(capacity=n)
+      for i in 0..<n {
+        out.push(@tuple.to_struct[T](row_at[R](cols, i)))
+      }
+      out
+    }
+    _ =>
+      @graft.compile_error!(
+        "simd/vec::soa_to_aos_struct requires an accessible record struct",
+      )
+  }
+}
+
+///|
+/// Converts an Array-of-Structs (`Array[T]`) for any accessible `pub(all) struct`
+/// `T` into Structure-of-Arrays columns (`SoaColumns[@tuple.FromStruct[T]]`)
+/// in a single pass with preallocated column capacity and zero intermediate buffers.
+#graft.monomorph
+pub fn[T] aos_to_soa_struct(
+  items : Array[T],
+) -> SoaColumns[@tuple.FromStruct[T]] {
+  aos_to_soa_struct_n[T](items, items.length())
+}
+
+///|
+/// Converts Structure-of-Arrays columns back into an Array-of-Structs (`Array[T]`)
+/// in a single pass (verifying matching column lengths with zero intermediate buffers).
+#graft.monomorph
+pub fn[T] soa_to_aos_struct(
+  cols : SoaColumns[@tuple.FromStruct[T]],
+) -> Array[T] {
+  #inline match @tuple.FromStruct[T] {
+    R : NamedTuple => soa_to_aos_with_len[T](cols, soa_len[R](cols))
+    _ =>
+      @graft.compile_error!(
+        "simd/vec::soa_to_aos_struct requires an accessible record struct",
+      )
+  }
+}
+
+///|
+/// Promotes every `@simd.SimdLane` field of a `NamedTuple` row to `ElemAccum[T]`,
+/// returning `RowAccum[R]`.
+#graft.monomorph
+pub fn[R : NamedTuple] row_to_accum(
+  row : R,
+) -> RowAccum[R] where All[R, @simd.SimdLane] {
+  #inline match R {
+    #() => #()
+    #(K : T, ..Rest) => {
+      let (v, rest) = @tuple.split_head(row)
+      @tuple.cons_named[K](elem_to_accum[T](v), row_to_accum[Rest](rest))
+    }
+  }
+}
+
+///|
+/// Builds an all-false `RowMasks[R]` matching every `@simd.SimdLane` column in `sample`.
+#graft.monomorph
+pub fn[R : NamedTuple] zero_masks_row(
+  sample : R,
+) -> RowMasks[R] where All[R, @simd.SimdLane] {
+  #inline match R {
+    #() => #()
+    #(K : T, ..Rest) => {
+      let (v, rest) = @tuple.split_head(sample)
+      @tuple.cons_named[K](elem_zero_mask[T](v), zero_masks_row[Rest](rest))
+    }
+  }
+}
+
+///|
+/// Computes SIMD-accelerated widened column sums across every column of
+/// `SoaColumns[R]`, returning `RowAccum[R]`.
+#graft.monomorph
+pub fn[R : NamedTuple] soa_sum_row(
+  cols : SoaColumns[R],
+) -> RowAccum[R] where All[R, @simd.SimdLane] {
+  #inline match R {
+    #() => #()
+    #(K : T, ..Rest) => {
+      let (col, rest) = @tuple.split_head(cols)
+      @tuple.cons_named[K](elem_col_sum[T](col), soa_sum_row[Rest](rest))
+    }
+  }
+}
+
+///|
+/// Computes SIMD-accelerated widened column dot products across every column
+/// pair of two `SoaColumns[R]` tables, returning `RowAccum[R]`.
+#graft.monomorph
+pub fn[R : NamedTuple] soa_dot_row(
+  a : SoaColumns[R],
+  b : SoaColumns[R],
+) -> RowAccum[R] where All[R, @simd.SimdLane] {
+  #inline match R {
+    #() => #()
+    #(K : T, ..Rest) => {
+      let (col_a, rest_a) = @tuple.split_head(a)
+      let (col_b, rest_b) = @tuple.split_head(b)
+      @tuple.cons_named[K](
+        elem_col_dot[T](col_a, col_b),
+        soa_dot_row[Rest](rest_a, rest_b),
+      )
+    }
+  }
+}
+
+///|
+/// Scales every column of `SoaColumns[R]` by the corresponding field
+/// factor in `factors : R` using SIMD vector loops (wrapping for integer fields).
+#graft.monomorph
+pub fn[R : NamedTuple] soa_scale_row(
+  cols : SoaColumns[R],
+  factors : R,
+) -> SoaColumns[R] where All[R, @simd.SimdLane] {
+  #inline match R {
+    #() => #()
+    #(K : T, ..Rest) => {
+      let (col, rest_cols) = @tuple.split_head(cols)
+      let (f, rest_f) = @tuple.split_head(factors)
+      @tuple.cons_named[K](
+        elem_col_scale[T](col, f),
+        soa_scale_row[Rest](rest_cols, rest_f),
+      )
+    }
+  }
+}
+
+///|
+/// Adds every column of two `SoaColumns[R]` tables elementwise using SIMD
+/// (wrapping for integer fields).
+#graft.monomorph
+pub fn[R : NamedTuple] soa_add_row(
+  a : SoaColumns[R],
+  b : SoaColumns[R],
+) -> SoaColumns[R] where All[R, @simd.SimdLane] {
+  #inline match R {
+    #() => #()
+    #(K : T, ..Rest) => {
+      let (col_a, rest_a) = @tuple.split_head(a)
+      let (col_b, rest_b) = @tuple.split_head(b)
+      @tuple.cons_named[K](
+        elem_col_add[T](col_a, col_b),
+        soa_add_row[Rest](rest_a, rest_b),
+      )
+    }
+  }
+}
+
+///|
+/// Promotes every `@simd.SimdLane` field of an accessible `pub(all) struct` `T`
+/// into `RowAccum[@tuple.FromStruct[T]]`.
+#graft.monomorph
+pub fn[T] struct_to_accum(
+  value : T,
+) -> RowAccum[@tuple.FromStruct[T]] where All[@tuple.FromStruct[T], @simd.SimdLane] {
+  #inline match @tuple.FromStruct[T] {
+    R : NamedTuple => row_to_accum[R](@tuple.from_struct(value))
+    _ =>
+      @graft.compile_error!(
+        "simd/vec::struct_to_accum requires an accessible record struct",
+      )
+  }
+}
+
+///|
+/// End-to-end SIMD batch sum over an `Array[T]` of any accessible `pub(all) struct`
+/// `T` whose fields all satisfy `@simd.SimdLane` (single-pass AoS -> SoA -> SIMD column sum).
+#graft.monomorph
+pub fn[T] soa_sum_struct(
+  items : Array[T],
+) -> RowAccum[@tuple.FromStruct[T]] where All[@tuple.FromStruct[T], @simd.SimdLane] {
+  #inline match @tuple.FromStruct[T] {
+    R : NamedTuple => soa_sum_row[R](aos_to_soa_struct[T](items))
+    _ =>
+      @graft.compile_error!(
+        "simd/vec::soa_sum_struct requires an accessible record struct",
+      )
+  }
+}
+
+///|
+/// End-to-end SIMD batch dot product over two `Array[T]` batches of any
+/// accessible `pub(all) struct` `T` whose fields all satisfy `@simd.SimdLane`.
+#graft.monomorph
+pub fn[T] soa_dot_struct(
+  a : Array[T],
+  b : Array[T],
+) -> RowAccum[@tuple.FromStruct[T]] where All[@tuple.FromStruct[T], @simd.SimdLane] {
+  #inline match @tuple.FromStruct[T] {
+    R : NamedTuple => {
+      let n = if a.length() < b.length() { a.length() } else { b.length() }
+      soa_dot_row[R](aos_to_soa_struct_n[T](a, n), aos_to_soa_struct_n[T](b, n))
+    }
+    _ =>
+      @graft.compile_error!(
+        "simd/vec::soa_dot_struct requires an accessible record struct",
+      )
+  }
+}
+
+///|
+/// End-to-end SIMD batch scaling over an `Array[T]` of any accessible
+/// `pub(all) struct` `T` whose fields all satisfy `@simd.SimdLane`
+/// (single-pass AoS -> SoA -> SIMD scale -> AoS; wrapping for integer fields).
+#graft.monomorph
+pub fn[T] soa_scale_struct(
+  items : Array[T],
+  factors : @tuple.FromStruct[T],
+) -> Array[T] where All[@tuple.FromStruct[T], @simd.SimdLane] {
+  #inline match @tuple.FromStruct[T] {
+    R : NamedTuple => {
+      let n = items.length()
+      soa_to_aos_with_len[T](
+        soa_scale_row[R](aos_to_soa_struct_n[T](items, n), factors),
+        n,
+      )
+    }
+    _ =>
+      @graft.compile_error!(
+        "simd/vec::soa_scale_struct requires an accessible record struct",
+      )
+  }
+}
+
+///|
+/// End-to-end SIMD batch addition over two `Array[T]` batches of any accessible
+/// `pub(all) struct` `T` whose fields all satisfy `@simd.SimdLane`
+/// (single-pass AoS -> SoA -> SIMD add -> AoS; wrapping for integer fields).
+#graft.monomorph
+pub fn[T] soa_add_struct(
+  a : Array[T],
+  b : Array[T],
+) -> Array[T] where All[@tuple.FromStruct[T], @simd.SimdLane] {
+  #inline match @tuple.FromStruct[T] {
+    R : NamedTuple => {
+      let n = if a.length() < b.length() { a.length() } else { b.length() }
+      soa_to_aos_with_len[T](
+        soa_add_row[R](
+          aos_to_soa_struct_n[T](a, n),
+          aos_to_soa_struct_n[T](b, n),
+        ),
+        n,
+      )
+    }
+    _ =>
+      @graft.compile_error!(
+        "simd/vec::soa_add_struct requires an accessible record struct",
+      )
+  }
+}

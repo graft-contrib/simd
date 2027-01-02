@@ -1,0 +1,590 @@
+///|
+fn buf_read_expr(elem : String) -> @elab.Quote {
+  match elem {
+    "Float" =>
+      @graft.quote! {
+        Float::reinterpret_from_uint(read_u32_le_bytes(self.data, i * 4))
+      }
+    "Int32" =>
+      @graft.quote! {
+        read_u32_le_bytes(self.data, i * 4).reinterpret_as_int()
+      }
+    "UInt32" => @graft.quote! { read_u32_le_bytes(self.data, i * 4) }
+    "Double" =>
+      @graft.quote! {
+        read_u64_le_bytes(self.data, i * 8).reinterpret_as_double()
+      }
+    "Int64" =>
+      @graft.quote! {
+        read_u64_le_bytes(self.data, i * 8).reinterpret_as_int64()
+      }
+    "UInt64" => @graft.quote! { read_u64_le_bytes(self.data, i * 8) }
+    "Int16" =>
+      @graft.quote! {
+        Int16::reinterpret_from_uint16(read_u16_le_bytes(self.data, i * 2))
+      }
+    _ => @graft.quote! { read_u16_le_bytes(self.data, i * 2) }
+  }
+}
+
+///|
+fn buf_zero_check(elem : String) -> @elab.Quote {
+  match elem {
+    "Float" => @graft.quote! { fill.reinterpret_as_uint() != 0U }
+    "Int32" => @graft.quote! { fill != 0 }
+    "UInt32" => @graft.quote! { fill != 0U }
+    "Double" => @graft.quote! { fill.reinterpret_as_uint64() != 0UL }
+    "Int64" => @graft.quote! { fill != 0L }
+    "UInt64" => @graft.quote! { fill != 0UL }
+    "Int16" => @graft.quote! { fill != (0 : Int16) }
+    _ => @graft.quote! { fill != (0 : UInt16) }
+  }
+}
+
+///|
+fn buf_zero_val(elem : String) -> @elab.Quote {
+  match elem {
+    "Float" => @graft.quote! { 0.0F }
+    "Int32" => @graft.quote! { 0 }
+    "UInt32" => @graft.quote! { 0U }
+    "Double" => @graft.quote! { 0.0 }
+    "Int64" => @graft.quote! { 0L }
+    "UInt64" => @graft.quote! { 0UL }
+    "Int16" => @graft.quote! { (0 : Int16) }
+    _ => @graft.quote! { (0 : UInt16) }
+  }
+}
+
+///|
+fn buf_to_bits(elem : String, expr : @elab.Quote) -> @elab.Quote {
+  match elem {
+    "Float" | "Int32" => @graft.quote! { $expr.reinterpret_as_uint() }
+    "Double" | "Int64" => @graft.quote! { $expr.reinterpret_as_uint64() }
+    "Int16" => @graft.quote! { $expr.reinterpret_as_uint16() }
+    _ => expr
+  }
+}
+
+///|
+/// Compile-time macro generating little-endian `u16`/`u32`/`u64` byte
+/// buffer read/write helpers for packed SIMD buffers.
+#graft.decl_elab("le_codecs")
+pub fn expand_le_codecs(
+  _ctx : @elab.DeclCtx,
+  site : @elab.DeclSite,
+) -> @elab.DeclOut raise @elab.ElabFail {
+  guard site is Attr(..) else {
+    fail_diag("simd_gen::le_codecs must be used as an attribute macro")
+  }
+  let items : Array[@elab.Quote] = []
+  let codecs = [
+    #(short_name = "u16", ty_name = "UInt16", rw_name = "uint16_le"),
+    #(short_name = "u32", ty_name = "UInt32", rw_name = "uint32_le"),
+    #(short_name = "u64", ty_name = "UInt64", rw_name = "uint64_le"),
+  ]
+  for entry in codecs {
+    let #(short_name~, ty_name~, rw_name~) = entry
+    let read_fn = id("read_\{short_name}_le_bytes")
+    let write_fn = id("write_\{short_name}_le_bytes")
+    let ty_id = id(ty_name)
+    let unsafe_read = id("unsafe_read_\{rw_name}")
+    let unsafe_write = id("unsafe_write_\{rw_name}")
+    items.push(
+      @graft.quote! {
+        #inline
+        fn $read_fn(data : FixedArray[Byte], off : Int32) -> $ty_id {
+          data.unsafe_reinterpret_as_bytes().$unsafe_read(off)
+        }
+      },
+    )
+    items.push(
+      @graft.quote! {
+        #inline
+        fn $write_fn(
+          data : FixedArray[Byte],
+          off : Int32,
+          v : $ty_id,
+        ) -> Unit {
+          data.$unsafe_write(off, v)
+        }
+      },
+    )
+  }
+  finish_items(items, "le_codecs")
+}
+
+///|
+/// Compile-time macro generating contiguous packed little-endian SIMD
+/// buffer methods (`F32Buf`, `I32Buf`, `U32Buf`, `F64Buf`, `I64Buf`, `U64Buf`,
+/// `I16Buf`, `U16Buf`).
+#graft.decl_elab("packed_buf")
+pub fn expand_packed_buf(
+  _ctx : @elab.DeclCtx,
+  site : @elab.DeclSite,
+) -> @elab.DeclOut raise @elab.ElabFail {
+  let (ty, raw_args, span) = require_struct_attr(site, "packed_buf")
+  let args = parse_attr_kv(raw_args)
+  let elem = arg_str(args, "elem", "")
+  let vec128 = arg_str(args, "vec128", "")
+  guard !elem.is_empty() && !vec128.is_empty() else {
+    fail_diag("simd_gen::packed_buf on '\{ty}' requires elem and vec128", span~)
+  }
+  guard @elab.parse_positive_int(arg_str(args, "elem_bytes", "")) is Some(eb) &&
+    (eb == 2 || eb == 4 || eb == 8) else {
+    fail_diag(
+      "simd_gen::packed_buf on '\{ty}' requires elem_bytes in {2, 4, 8}",
+      span~,
+    )
+  }
+  match elem {
+    "Float"
+    | "Int32"
+    | "UInt32"
+    | "Double"
+    | "Int64"
+    | "UInt64"
+    | "Int16"
+    | "UInt16" => ()
+    other =>
+      fail_diag("simd_gen::packed_buf: unsupported elem '\{other}'", span~)
+  }
+  let lanes128 = 16 / eb
+  let lanes256 = 32 / eb
+  let max_len : Int32 = match eb {
+    2 => 1_073_741_823
+    4 => 536_870_911
+    _ => 268_435_455
+  }
+  let write_fn = id(
+    match eb {
+      2 => "write_u16_le_bytes"
+      4 => "write_u32_le_bytes"
+      _ => "write_u64_le_bytes"
+    },
+  )
+  let ty_id = id(ty)
+  let elem_id = id(elem)
+  let vec128_id = id(vec128)
+  let items : Array[@elab.Quote] = []
+
+  let d_make = doc_quote(
+    "Allocates a packed `\{ty}` of `len` elements initialized to `fill`.",
+  )
+  let make_oob = str_lit("\{ty}::make length overflow")
+  let zero_check = buf_zero_check(elem)
+  items.push(
+    @graft.quote! {
+      $d_make
+      pub fn $ty_id::make(len : Int32, fill : $elem_id) -> $ty_id {
+        let n = if len > 0 { len } else { 0 }
+        guard n <= $max_len else { abort($make_oob) }
+        let data = FixedArray::make(n * $eb, b'\x00')
+        let buf : $ty_id = { data, len: n, }
+        if $zero_check {
+          buf.fill(fill)
+        }
+        buf
+      }
+    },
+  )
+
+  if arg_bool(args, "from_array") {
+    let d_fa = doc_quote(
+      "Packs every element of `arr` into a contiguous little-endian `\{ty}`.",
+    )
+    let fa_oob = str_lit("\{ty}::from_array length overflow")
+    let arr_bits = buf_to_bits(elem, @graft.quote! { arr[i] })
+    items.push(
+      @graft.quote! {
+        $d_fa
+        pub fn $ty_id::from_array(arr : FixedArray[$elem_id]) -> $ty_id {
+          let n = arr.length()
+          guard n <= $max_len else { abort($fa_oob) }
+          let data = FixedArray::make(n * $eb, b'\x00')
+          for i in 0..<n {
+            $write_fn(data, i * $eb, $arr_bits)
+          }
+          { data, len: n, }
+        }
+      },
+    )
+  }
+
+  if arg_bool(args, "from_bytes") {
+    let d_fb = doc_quote(
+      "Copies little-endian bytes from `view` into a packed `\{ty}` (length must be a multiple of \{eb}).",
+    )
+    let fb_err = str_lit("\{ty}::from_bytes length not multiple of \{eb}")
+    items.push(
+      @graft.quote! {
+        $d_fb
+        pub fn $ty_id::from_bytes(view : BytesView) -> $ty_id {
+          let n = view.length()
+          guard n % $eb == 0 else { abort($fb_err) }
+          let data = FixedArray::make(n, b'\x00')
+          if n > 0 {
+            data.blit_from_bytes(0, view.data(), view.start_offset(), n)
+          }
+          { data, len: n / $eb, }
+        }
+      },
+    )
+  }
+
+  if arg_bool(args, "to_array") {
+    let d_ta = doc_quote(
+      "Unpacks all elements of `self` into a newly allocated `FixedArray[\{elem}]`.",
+    )
+    let zero_v = buf_zero_val(elem)
+    let read_e = buf_read_expr(elem)
+    items.push(
+      @graft.quote! {
+        $d_ta
+        pub fn $ty_id::to_array(self : $ty_id) -> FixedArray[$elem_id] {
+          let out = FixedArray::make(self.len, $zero_v)
+          for i in 0..<self.len {
+            out[i] = $read_e
+          }
+          out
+        }
+      },
+    )
+  }
+
+  let d_fill = doc_quote(
+    "Fills every element of `self` with `value` using vectorized `\{vec128}` stores.",
+  )
+  let val_bits = buf_to_bits(elem, @graft.quote! { value })
+  items.push(
+    @graft.quote! {
+      $d_fill
+      pub fn $ty_id::fill(self : $ty_id, value : $elem_id) -> Unit {
+        let v = $vec128_id::splat(value)
+        let mut i = 0
+        while self.len - i >= $lanes128 {
+          v.unsafe_store_bytes(self.data, i * $eb)
+          i += $lanes128
+        }
+        let bits = $val_bits
+        while i < self.len {
+          $write_fn(self.data, i * $eb, bits)
+          i += 1
+        }
+      }
+    },
+  )
+
+  if arg_bool(args, "copy_from") {
+    let d_cf = doc_quote(
+      "Copies up to `count` (or `min(self.length(), src.length())`) packed elements from `src`.",
+    )
+    let cf_oob = str_lit("\{ty}::copy_from out of bounds")
+    items.push(
+      @graft.quote! {
+        $d_cf
+        pub fn $ty_id::copy_from(
+          self : $ty_id,
+          src : $ty_id,
+          count? : Int32,
+        ) -> Unit {
+          let max_n = if self.len < src.len { self.len } else { src.len }
+          let n = match count {
+            Some(c) => {
+              guard c >= 0 && c <= max_n else {
+                abort($cf_oob)
+              }
+              c
+            }
+            None => max_n
+          }
+          if n > 0 {
+            self.data.unsafe_blit(0, src.data, 0, n * $eb)
+          }
+        }
+      },
+    )
+  }
+
+  let d_len = doc_quote("Returns the number of `\{elem}` elements in `self`.")
+  items.push(
+    @graft.quote! {
+      $d_len
+      pub fn $ty_id::length(self : $ty_id) -> Int32 {
+        self.len
+      }
+    },
+  )
+
+  if arg_bool(args, "as_bytes") {
+    let d_ab = doc_quote(
+      "Returns the underlying little-endian byte storage backing `self`.",
+    )
+    items.push(
+      @graft.quote! {
+        $d_ab
+        pub fn $ty_id::as_bytes(self : $ty_id) -> FixedArray[Byte] {
+          self.data
+        }
+      },
+    )
+  }
+
+  let d_at = doc_quote("Reads element `i` with bounds checking.")
+  let at_oob = str_lit("\{ty}::at out of bounds")
+  let read_e = buf_read_expr(elem)
+  items.push(
+    @graft.quote! {
+      $d_at
+      #alias("_[_]")
+      pub fn $ty_id::at(self : $ty_id, i : Int32) -> $elem_id {
+        guard i >= 0 && i < self.len else { abort($at_oob) }
+        $read_e
+      }
+    },
+  )
+
+  let d_set = doc_quote("Writes `v` to element `i` with bounds checking.")
+  let set_oob = str_lit("\{ty}::set out of bounds")
+  let v_bits = buf_to_bits(elem, @graft.quote! { v })
+  items.push(
+    @graft.quote! {
+      $d_set
+      #alias("_[_]=_")
+      pub fn $ty_id::set(self : $ty_id, i : Int32, v : $elem_id) -> Unit {
+        guard i >= 0 && i < self.len else { abort($set_oob) }
+        $write_fn(self.data, i * $eb, $v_bits)
+      }
+    },
+  )
+
+  let sfx128 = "x\{lanes128}"
+  if arg_bool(args, "load128") {
+    let d = doc_quote(
+      "Loads a 128-bit `\{vec128}` starting at element `elem_off` with bounds checking.",
+    )
+    let fn_id = id("load_\{sfx128}")
+    let oob = str_lit("\{ty}::load_\{sfx128} out of bounds")
+    items.push(
+      @graft.quote! {
+        $d
+        pub fn $ty_id::$fn_id(self : $ty_id, elem_off : Int32) -> $vec128_id {
+          guard elem_off >= 0 && self.len - elem_off >= $lanes128 else {
+            abort($oob)
+          }
+          $vec128_id::unsafe_load_bytes(self.data, elem_off * $eb)
+        }
+      },
+    )
+  }
+  if arg_bool(args, "unsafe128") {
+    let d = doc_quote(
+      "Loads a 128-bit `\{vec128}` starting at element `elem_off` without bounds checking.",
+    )
+    let fn_id = id("unsafe_load_\{sfx128}")
+    items.push(
+      @graft.quote! {
+        $d
+        pub fn $ty_id::$fn_id(self : $ty_id, elem_off : Int32) -> $vec128_id {
+          $vec128_id::unsafe_load_bytes(self.data, elem_off * $eb)
+        }
+      },
+    )
+  }
+  if arg_bool(args, "store128") {
+    let d = doc_quote(
+      "Stores a 128-bit `\{vec128}` starting at element `elem_off` with bounds checking.",
+    )
+    let fn_id = id("store_\{sfx128}")
+    let oob = str_lit("\{ty}::store_\{sfx128} out of bounds")
+    items.push(
+      @graft.quote! {
+        $d
+        pub fn $ty_id::$fn_id(
+          self : $ty_id,
+          elem_off : Int32,
+          v : $vec128_id,
+        ) -> Unit {
+          guard elem_off >= 0 && self.len - elem_off >= $lanes128 else {
+            abort($oob)
+          }
+          v.unsafe_store_bytes(self.data, elem_off * $eb)
+        }
+      },
+    )
+  }
+  if arg_bool(args, "unsafe128") {
+    let d = doc_quote(
+      "Stores a 128-bit `\{vec128}` starting at element `elem_off` without bounds checking.",
+    )
+    let fn_id = id("unsafe_store_\{sfx128}")
+    items.push(
+      @graft.quote! {
+        $d
+        pub fn $ty_id::$fn_id(
+          self : $ty_id,
+          elem_off : Int32,
+          v : $vec128_id,
+        ) -> Unit {
+          v.unsafe_store_bytes(self.data, elem_off * $eb)
+        }
+      },
+    )
+  }
+
+  let vec256 = arg_str(args, "vec256", "")
+  let sfx256 = "x\{lanes256}"
+  if !vec256.is_empty() {
+    let vec256_id = id(vec256)
+    let has_unsafe256 = arg_bool(args, "unsafe256")
+    if arg_bool(args, "load256") {
+      let d = doc_quote(
+        "Loads a 256-bit `\{vec256}` starting at element `elem_off` with bounds checking.",
+      )
+      let fn_id = id("load_\{sfx256}")
+      let oob = str_lit("\{ty}::load_\{sfx256} out of bounds")
+      let load_m = id(
+        if has_unsafe256 { "unsafe_load_bytes" } else { "load_bytes" },
+      )
+      items.push(
+        @graft.quote! {
+          $d
+          pub fn $ty_id::$fn_id(self : $ty_id, elem_off : Int32) -> $vec256_id {
+            guard elem_off >= 0 && self.len - elem_off >= $lanes256 else {
+              abort($oob)
+            }
+            $vec256_id::$load_m(self.data, elem_off * $eb)
+          }
+        },
+      )
+    }
+    if has_unsafe256 {
+      let d = doc_quote(
+        "Loads a 256-bit `\{vec256}` starting at element `elem_off` without bounds checking.",
+      )
+      let fn_id = id("unsafe_load_\{sfx256}")
+      items.push(
+        @graft.quote! {
+          $d
+          pub fn $ty_id::$fn_id(self : $ty_id, elem_off : Int32) -> $vec256_id {
+            $vec256_id::unsafe_load_bytes(self.data, elem_off * $eb)
+          }
+        },
+      )
+    }
+    if arg_bool(args, "store256") {
+      let d = doc_quote(
+        "Stores a 256-bit `\{vec256}` starting at element `elem_off` with bounds checking.",
+      )
+      let fn_id = id("store_\{sfx256}")
+      let oob = str_lit("\{ty}::store_\{sfx256} out of bounds")
+      let store_m = id(
+        if has_unsafe256 { "unsafe_store_bytes" } else { "store_bytes" },
+      )
+      items.push(
+        @graft.quote! {
+          $d
+          pub fn $ty_id::$fn_id(
+            self : $ty_id,
+            elem_off : Int32,
+            v : $vec256_id,
+          ) -> Unit {
+            guard elem_off >= 0 && self.len - elem_off >= $lanes256 else {
+              abort($oob)
+            }
+            v.$store_m(self.data, elem_off * $eb)
+          }
+        },
+      )
+    }
+    if has_unsafe256 {
+      let d = doc_quote(
+        "Stores a 256-bit `\{vec256}` starting at element `elem_off` without bounds checking.",
+      )
+      let fn_id = id("unsafe_store_\{sfx256}")
+      items.push(
+        @graft.quote! {
+          $d
+          pub fn $ty_id::$fn_id(
+            self : $ty_id,
+            elem_off : Int32,
+            v : $vec256_id,
+          ) -> Unit {
+            v.unsafe_store_bytes(self.data, elem_off * $eb)
+          }
+        },
+      )
+    }
+  }
+
+  let alt = arg_str(args, "alt_u32x4", "")
+  if alt == "true" {
+    let d_lu = doc_quote(
+      "Loads a 4-lane unsigned `U32x4` view at element `elem_off` with bounds checking.",
+    )
+    let lu_oob = str_lit("\{ty}::load_u32x4 out of bounds")
+    items.push(
+      @graft.quote! {
+        $d_lu
+        pub fn $ty_id::load_u32x4(self : $ty_id, elem_off : Int32) -> U32x4 {
+          guard elem_off >= 0 && self.len - elem_off >= 4 else {
+            abort($lu_oob)
+          }
+          U32x4::unsafe_load_bytes(self.data, elem_off * 4)
+        }
+      },
+    )
+
+    let d_ulu = doc_quote(
+      "Loads a 4-lane unsigned `U32x4` view at element `elem_off` without bounds checking.",
+    )
+    items.push(
+      @graft.quote! {
+        $d_ulu
+        pub fn $ty_id::unsafe_load_u32x4(
+          self : $ty_id,
+          elem_off : Int32,
+        ) -> U32x4 {
+          U32x4::unsafe_load_bytes(self.data, elem_off * 4)
+        }
+      },
+    )
+
+    let d_su = doc_quote(
+      "Stores a 4-lane unsigned `U32x4` view at element `elem_off` with bounds checking.",
+    )
+    let su_oob = str_lit("\{ty}::store_u32x4 out of bounds")
+    items.push(
+      @graft.quote! {
+        $d_su
+        pub fn $ty_id::store_u32x4(
+          self : $ty_id,
+          elem_off : Int32,
+          v : U32x4,
+        ) -> Unit {
+          guard elem_off >= 0 && self.len - elem_off >= 4 else {
+            abort($su_oob)
+          }
+          v.unsafe_store_bytes(self.data, elem_off * 4)
+        }
+      },
+    )
+
+    let d_usu = doc_quote(
+      "Stores a 4-lane unsigned `U32x4` view at element `elem_off` without bounds checking.",
+    )
+    items.push(
+      @graft.quote! {
+        $d_usu
+        pub fn $ty_id::unsafe_store_u32x4(
+          self : $ty_id,
+          elem_off : Int32,
+          v : U32x4,
+        ) -> Unit {
+          v.unsafe_store_bytes(self.data, elem_off * 4)
+        }
+      },
+    )
+  }
+
+  finish_items(items, "packed_buf(\{ty})")
+}

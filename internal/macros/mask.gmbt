@@ -1,0 +1,736 @@
+///|
+fn mask_all_lit(prefix : String) -> @elab.Quote {
+  match prefix {
+    "i8x16" => @graft.quote! { b'\xFF' }
+    "i16x8" => @graft.quote! { 0xFFFFU.to_uint16() }
+    "i32x4" => @graft.quote! { 0xFFFF_FFFFU }
+    _ => @graft.quote! { 0xFFFF_FFFF_FFFF_FFFFUL }
+  }
+}
+
+///|
+fn mask_zero_lit(prefix : String) -> @elab.Quote {
+  match prefix {
+    "i8x16" => @graft.quote! { b'\x00' }
+    "i16x8" => @graft.quote! { 0U.to_uint16() }
+    "i32x4" => @graft.quote! { 0U }
+    _ => @graft.quote! { 0UL }
+  }
+}
+
+///|
+fn mask_bit_mask(prefix : String) -> @elab.Quote {
+  match prefix {
+    "i8x16" => @graft.quote! { 0xFFFFU }
+    "i16x8" => @graft.quote! { 0xFFU }
+    "i32x4" => @graft.quote! { 0xFU }
+    _ => @graft.quote! { 0x3U }
+  }
+}
+
+///|
+fn mask_extract(prefix : String) -> @elab.Quote {
+  match prefix {
+    "i8x16" => {
+      let f = core_simd("i8x16_extract_lane_u")
+      @graft.quote! { $f(self.raw, i) != 0U }
+    }
+    "i16x8" => {
+      let f = core_simd("i16x8_extract_lane_u")
+      @graft.quote! { $f(self.raw, i) != 0U }
+    }
+    "i32x4" => {
+      let f = core_simd("i32x4_extract_lane")
+      @graft.quote! { $f(self.raw, i) != 0U }
+    }
+    _ => {
+      let f = core_simd("i64x2_extract_lane")
+      @graft.quote! { $f(self.raw, i) != 0UL }
+    }
+  }
+}
+
+///|
+fn mask_replace(prefix : String) -> @elab.Quote {
+  match prefix {
+    "i8x16" => {
+      let f = core_simd("i8x16_replace_lane")
+      @graft.quote! { $f(self.raw, if v { 0xFFU } else { 0U }, i) }
+    }
+    "i16x8" => {
+      let f = core_simd("i16x8_replace_lane")
+      @graft.quote! { $f(self.raw, if v { 0xFFFFU } else { 0U }, i) }
+    }
+    "i32x4" => {
+      let f = core_simd("i32x4_replace_lane")
+      @graft.quote! { $f(self.raw, if v { 0xFFFF_FFFFU } else { 0U }, i) }
+    }
+    _ => {
+      let f = core_simd("i64x2_replace_lane")
+      @graft.quote! {
+        $f(self.raw, if v { 0xFFFF_FFFF_FFFF_FFFFUL } else { 0UL }, i)
+      }
+    }
+  }
+}
+
+///|
+/// Compile-time macro generating 128-bit lane mask methods, bitwise/Eq/Debug
+/// trait impls, and typed `select_*` methods (`Mask8x16`, `Mask16x8`, `Mask32x4`, `Mask64x2`).
+#graft.decl_elab("mask128")
+pub fn expand_mask128(
+  _ctx : @elab.DeclCtx,
+  site : @elab.DeclSite,
+) -> @elab.DeclOut raise @elab.ElabFail {
+  let (ty, raw_args, span) = require_struct_attr(site, "mask128")
+  let args = parse_attr_kv(raw_args)
+  let prefix = arg_str(args, "prefix", "")
+  guard @elab.parse_positive_int(arg_str(args, "lanes", "")) is Some(
+    lanes
+  ) else {
+    fail_diag("simd_gen::mask128 on '\{ty}' requires lanes > 0", span~)
+  }
+  match prefix {
+    "i8x16" | "i16x8" | "i32x4" | "i64x2" => ()
+    other =>
+      fail_diag("simd_gen::mask128: unsupported prefix '\{other}'", span~)
+  }
+  let ty_id = id(ty)
+  let ty_lit = str_lit(ty)
+  let splat_fn = core_simd("\{prefix}_splat")
+  let all_true_fn = core_simd("\{prefix}_all_true")
+  let bitmask_fn = core_simd("\{prefix}_bitmask")
+  let any_true_fn = core_simd("v128_any_true")
+  let vnot_fn = core_simd("v128_not")
+  let vandnot_fn = core_simd("v128_andnot")
+  let vand_fn = core_simd("v128_and_")
+  let vor_fn = core_simd("v128_or_")
+  let vxor_fn = core_simd("v128_xor")
+  let vbitselect_fn = core_simd("v128_bitselect")
+  let all_lit = mask_all_lit(prefix)
+  let zero_lit = mask_zero_lit(prefix)
+  let bmask = mask_bit_mask(prefix)
+  let items : Array[@elab.Quote] = []
+
+  let d_all_true = doc_quote(
+    "Returns a `\{ty}` mask with all \{lanes} lanes set to `true`.",
+  )
+  items.push(
+    @graft.quote! {
+      $d_all_true
+      pub fn $ty_id::all_true() -> $ty_id {
+        { raw: $splat_fn($all_lit), }
+      }
+    },
+  )
+
+  let d_all_false = doc_quote(
+    "Returns a `\{ty}` mask with all \{lanes} lanes set to `false`.",
+  )
+  items.push(
+    @graft.quote! {
+      $d_all_false
+      pub fn $ty_id::all_false() -> $ty_id {
+        { raw: $splat_fn($zero_lit), }
+      }
+    },
+  )
+
+  let d_splat = doc_quote(
+    "Broadcasts boolean `v` across all \{lanes} lanes of `\{ty}`.",
+  )
+  items.push(
+    @graft.quote! {
+      $d_splat
+      pub fn $ty_id::splat(v : Bool) -> $ty_id {
+        { raw: $splat_fn(if v { $all_lit } else { $zero_lit }), }
+      }
+    },
+  )
+
+  let d_from_v128 = doc_quote("Wraps a raw `V128` bitmask register as `\{ty}`.")
+  items.push(
+    @graft.quote! {
+      $d_from_v128
+      pub fn $ty_id::from_v128(v : V128) -> $ty_id {
+        { raw: v, }
+      }
+    },
+  )
+
+  let d_to_v128 = doc_quote(
+    "Unwraps `\{ty}` into its underlying `V128` register value.",
+  )
+  items.push(
+    @graft.quote! {
+      $d_to_v128
+      pub fn $ty_id::to_v128(self : $ty_id) -> V128 {
+        self.raw
+      }
+    },
+  )
+
+  let i64x2_const = core_simd("i64x2_const")
+  let i32x4_const = core_simd("i32x4_const")
+  if prefix == "i8x16" {
+    let d_fb = doc_quote(
+      "Constructs a `\{ty}` mask from the low 16 bits of `bits`.",
+    )
+    items.push(
+      @graft.quote! {
+        $d_fb
+        pub fn $ty_id::from_bitmask(bits : UInt32) -> $ty_id {
+          let b0 = bits & 0xFFFFU
+          let mut lo = 0UL
+          let mut hi = 0UL
+          for i in 0..<8 {
+            if ((b0 >> i) & 1U) != 0U {
+              lo = lo | (0xFFUL << (i * 8))
+            }
+            if ((b0 >> (i + 8)) & 1U) != 0U {
+              hi = hi | (0xFFUL << (i * 8))
+            }
+          }
+          { raw: $i64x2_const(lo, hi), }
+        }
+      },
+    )
+  } else if prefix == "i16x8" {
+    let d_fb = doc_quote(
+      "Constructs a `\{ty}` mask from the low 8 bits of `bits`.",
+    )
+    items.push(
+      @graft.quote! {
+        $d_fb
+        pub fn $ty_id::from_bitmask(bits : UInt32) -> $ty_id {
+          let b0 = bits & 0xFFU
+          let mut lo = 0UL
+          let mut hi = 0UL
+          for i in 0..<4 {
+            if ((b0 >> i) & 1U) != 0U {
+              lo = lo | (0xFFFFUL << (i * 16))
+            }
+            if ((b0 >> (i + 4)) & 1U) != 0U {
+              hi = hi | (0xFFFFUL << (i * 16))
+            }
+          }
+          { raw: $i64x2_const(lo, hi), }
+        }
+      },
+    )
+  } else if prefix == "i32x4" {
+    let d_fb = doc_quote(
+      "Constructs a `\{ty}` mask from the low 4 bits of `bits`.",
+    )
+    items.push(
+      @graft.quote! {
+        $d_fb
+        pub fn $ty_id::from_bitmask(bits : UInt32) -> $ty_id {
+          {
+            raw: $i32x4_const(
+              if (bits & 1U) != 0U { 0xFFFF_FFFFU } else { 0U },
+              if (bits & 2U) != 0U { 0xFFFF_FFFFU } else { 0U },
+              if (bits & 4U) != 0U { 0xFFFF_FFFFU } else { 0U },
+              if (bits & 8U) != 0U { 0xFFFF_FFFFU } else { 0U },
+            ),
+          }
+        }
+      },
+    )
+  } else {
+    let d_fb = doc_quote(
+      "Constructs a `\{ty}` mask from the low 2 bits of `bits`.",
+    )
+    items.push(
+      @graft.quote! {
+        $d_fb
+        pub fn $ty_id::from_bitmask(bits : UInt32) -> $ty_id {
+          {
+            raw: $i64x2_const(
+              if (bits & 1U) != 0U { 0xFFFF_FFFF_FFFF_FFFFUL } else { 0UL },
+              if (bits & 2U) != 0U { 0xFFFF_FFFF_FFFF_FFFFUL } else { 0UL },
+            ),
+          }
+        }
+      },
+    )
+  }
+
+  let d_lane = doc_quote(
+    "Returns lane `i` (`0 <= i < \{lanes}`) as a `Bool` with bounds checking.",
+  )
+  let lane_oob = str_lit("\{ty}::lane out of bounds")
+  let extract_q = mask_extract(prefix)
+  items.push(
+    @graft.quote! {
+      $d_lane
+      pub fn $ty_id::lane(self : $ty_id, i : Int32) -> Bool {
+        guard i >= 0 && i < $lanes else { abort($lane_oob) }
+        $extract_q
+      }
+    },
+  )
+
+  let d_rep = doc_quote(
+    "Returns a copy of `self` with lane `i` replaced by `v`.",
+  )
+  let rep_oob = str_lit("\{ty}::replace_lane out of bounds")
+  let replace_q = mask_replace(prefix)
+  items.push(
+    @graft.quote! {
+      $d_rep
+      pub fn $ty_id::replace_lane(self : $ty_id, i : Int32, v : Bool) -> $ty_id {
+        guard i >= 0 && i < $lanes else { abort($rep_oob) }
+        { raw: $replace_q, }
+      }
+    },
+  )
+
+  let d_all = doc_quote("Returns `true` iff every lane in `self` is active.")
+  items.push(
+    @graft.quote! {
+      $d_all
+      pub fn $ty_id::all(self : $ty_id) -> Bool {
+        $all_true_fn(self.raw)
+      }
+    },
+  )
+
+  let d_any = doc_quote(
+    "Returns `true` iff at least one lane in `self` is active.",
+  )
+  items.push(
+    @graft.quote! {
+      $d_any
+      pub fn $ty_id::any(self : $ty_id) -> Bool {
+        $any_true_fn(self.raw)
+      }
+    },
+  )
+
+  let d_none = doc_quote("Returns `true` iff no lane in `self` is active.")
+  items.push(
+    @graft.quote! {
+      $d_none
+      pub fn $ty_id::none(self : $ty_id) -> Bool {
+        !$any_true_fn(self.raw)
+      }
+    },
+  )
+
+  let d_bm = doc_quote(
+    "Packs lane mask bits into the low \{lanes} bits of a `UInt32`.",
+  )
+  items.push(
+    @graft.quote! {
+      $d_bm
+      pub fn $ty_id::bitmask(self : $ty_id) -> UInt32 {
+        $bitmask_fn(self.raw).reinterpret_as_uint() & $bmask
+      }
+    },
+  )
+
+  let d_fs = doc_quote(
+    "Returns the index of the lowest active lane, or `None` if all lanes are inactive.",
+  )
+  items.push(
+    @graft.quote! {
+      $d_fs
+      pub fn $ty_id::first_set(self : $ty_id) -> Int32? {
+        let bm = self.bitmask()
+        if bm == 0U {
+          None
+        } else {
+          Some(bm.ctz())
+        }
+      }
+    },
+  )
+
+  let d_co = doc_quote("Counts the number of active lanes in `self`.")
+  items.push(
+    @graft.quote! {
+      $d_co
+      pub fn $ty_id::count_ones(self : $ty_id) -> Int32 {
+        self.bitmask().popcnt()
+      }
+    },
+  )
+
+  let d_lnot = doc_quote("Inverts every lane in `self`.")
+  items.push(
+    @graft.quote! {
+      $d_lnot
+      pub fn $ty_id::lnot(self : $ty_id) -> $ty_id {
+        { raw: $vnot_fn(self.raw), }
+      }
+    },
+  )
+
+  let d_andnot = doc_quote("Computes lane-wise `self & ~other`.")
+  items.push(
+    @graft.quote! {
+      $d_andnot
+      pub fn $ty_id::andnot(self : $ty_id, other : $ty_id) -> $ty_id {
+        { raw: $vandnot_fn(self.raw, other.raw), }
+      }
+    },
+  )
+
+  items.push(
+    @graft.quote! {
+      pub impl BitAnd for $ty_id with fn land(self, other) {
+        { raw: $vand_fn(self.raw, other.raw), }
+      }
+    },
+  )
+  items.push(
+    @graft.quote! {
+      pub impl BitOr for $ty_id with fn lor(self, other) {
+        { raw: $vor_fn(self.raw, other.raw), }
+      }
+    },
+  )
+  items.push(
+    @graft.quote! {
+      pub impl BitXOr for $ty_id with fn lxor(self, other) {
+        { raw: $vxor_fn(self.raw, other.raw), }
+      }
+    },
+  )
+  items.push(
+    @graft.quote! {
+      pub impl Eq for $ty_id with fn equal(self, other) {
+        self.raw == other.raw
+      }
+    },
+  )
+
+  if lanes <= 4 {
+    let lane_reprs : Array[@elab.Quote] = []
+    for i in 0..<lanes {
+      lane_reprs.push(@graft.quote! { (None, Debug::to_repr(self.lane($i))) })
+    }
+    items.push(
+      @graft.quote! {
+        pub impl Debug for $ty_id with fn to_repr(self) {
+          Repr::ctor($ty_lit, [
+            $*(lane_reprs, ",\n")
+          ])
+        }
+      },
+    )
+  } else {
+    items.push(
+      @graft.quote! {
+        pub impl Debug for $ty_id with fn to_repr(self) {
+          let items : Array[(String?, Repr)] = Array(capacity=$lanes)
+          for i in 0..<$lanes {
+            items.push((None, Debug::to_repr(self.lane(i))))
+          }
+          Repr::ctor($ty_lit, items)
+        }
+      },
+    )
+  }
+
+  for entry in @elab.split_csv_args(arg_str(args, "selects", "")) {
+    match split_colon(entry) {
+      Some(#(lhs = mname, rhs = vty)) => {
+        let d_sel = doc_quote(
+          "Branchlessly selects lanes from `if_true` where `self` is active and `if_false` otherwise.",
+        )
+        let m_id = id(mname)
+        let vty_id = id(vty)
+        items.push(
+          @graft.quote! {
+            $d_sel
+            pub fn $ty_id::$m_id(
+              self : $ty_id,
+              if_true : $vty_id,
+              if_false : $vty_id,
+            ) -> $vty_id {
+              { raw: $vbitselect_fn(if_true.raw, if_false.raw, self.raw), }
+            }
+          },
+        )
+      }
+      None => fail_diag("simd_gen::mask128: invalid select '\{entry}'", span~)
+    }
+  }
+  finish_items(items, "mask128(\{ty})")
+}
+
+///|
+/// Compile-time macro generating dual-`V128` 256-bit lane mask methods,
+/// bitwise/Eq/Debug trait impls, and typed `select_*` methods
+/// (`Mask8x32`, `Mask16x16`, `Mask32x8`, `Mask64x4`).
+#graft.decl_elab("mask256")
+pub fn expand_mask256(
+  _ctx : @elab.DeclCtx,
+  site : @elab.DeclSite,
+) -> @elab.DeclOut raise @elab.ElabFail {
+  let (ty, raw_args, span) = require_struct_attr(site, "mask256")
+  let args = parse_attr_kv(raw_args)
+  let half = arg_str(args, "half", "")
+  let half_mask = arg_str(args, "half_mask", "")
+  guard !half.is_empty() && !half_mask.is_empty() else {
+    fail_diag("simd_gen::mask256 on '\{ty}' requires half and half_mask", span~)
+  }
+  guard parse_uint_lit(half_mask) is Some(half_mask_lit) else {
+    fail_diag(
+      "simd_gen::mask256 on '\{ty}' invalid half_mask '\{half_mask}'",
+      span~,
+    )
+  }
+  guard @elab.parse_positive_int(arg_str(args, "lanes", "")) is Some(lanes) &&
+    lanes % 2 == 0 else {
+    fail_diag("simd_gen::mask256 on '\{ty}' requires even lanes > 0", span~)
+  }
+  let half_lanes = lanes / 2
+  let ty_id = id(ty)
+  let ty_lit = str_lit(ty)
+  let half_id = id(half)
+  let items : Array[@elab.Quote] = []
+
+  let d_all_true = doc_quote(
+    "Returns a `\{ty}` mask with all \{lanes} lanes set to `true`.",
+  )
+  items.push(
+    @graft.quote! {
+      $d_all_true
+      pub fn $ty_id::all_true() -> $ty_id {
+        let t = $half_id::all_true()
+        { lo: t, hi: t, }
+      }
+    },
+  )
+
+  let d_all_false = doc_quote(
+    "Returns a `\{ty}` mask with all \{lanes} lanes set to `false`.",
+  )
+  items.push(
+    @graft.quote! {
+      $d_all_false
+      pub fn $ty_id::all_false() -> $ty_id {
+        let f = $half_id::all_false()
+        { lo: f, hi: f, }
+      }
+    },
+  )
+
+  let d_splat = doc_quote(
+    "Broadcasts boolean `v` across all \{lanes} lanes of `\{ty}`.",
+  )
+  items.push(
+    @graft.quote! {
+      $d_splat
+      pub fn $ty_id::splat(v : Bool) -> $ty_id {
+        let s = $half_id::splat(v)
+        { lo: s, hi: s, }
+      }
+    },
+  )
+
+  let d_fh = doc_quote(
+    "Combines low and high 128-bit `\{half}` masks into `\{ty}`.",
+  )
+  items.push(
+    @graft.quote! {
+      $d_fh
+      pub fn $ty_id::from_halves(lo : $half_id, hi : $half_id) -> $ty_id {
+        { lo, hi, }
+      }
+    },
+  )
+
+  let d_fb = doc_quote(
+    "Constructs a `\{ty}` mask from the low \{lanes} bits of `bits`.",
+  )
+  items.push(
+    @graft.quote! {
+      $d_fb
+      pub fn $ty_id::from_bitmask(bits : UInt32) -> $ty_id {
+        {
+          lo: $half_id::from_bitmask(bits & $half_mask_lit),
+          hi: $half_id::from_bitmask((bits >> $half_lanes) & $half_mask_lit),
+        }
+      }
+    },
+  )
+
+  let d_lane = doc_quote(
+    "Returns lane `i` (`0 <= i < \{lanes}`) as a `Bool` with bounds checking.",
+  )
+  let lane_oob = str_lit("\{ty}::lane out of bounds")
+  items.push(
+    @graft.quote! {
+      $d_lane
+      pub fn $ty_id::lane(self : $ty_id, i : Int32) -> Bool {
+        guard i >= 0 && i < $lanes else { abort($lane_oob) }
+        if i < $half_lanes {
+          self.lo.lane(i)
+        } else {
+          self.hi.lane(i - $half_lanes)
+        }
+      }
+    },
+  )
+
+  let d_all = doc_quote("Returns `true` iff every lane in `self` is active.")
+  items.push(
+    @graft.quote! {
+      $d_all
+      pub fn $ty_id::all(self : $ty_id) -> Bool {
+        self.lo.all() && self.hi.all()
+      }
+    },
+  )
+
+  let d_any = doc_quote(
+    "Returns `true` iff at least one lane in `self` is active.",
+  )
+  items.push(
+    @graft.quote! {
+      $d_any
+      pub fn $ty_id::any(self : $ty_id) -> Bool {
+        (self.lo | self.hi).any()
+      }
+    },
+  )
+
+  let d_none = doc_quote("Returns `true` iff no lane in `self` is active.")
+  items.push(
+    @graft.quote! {
+      $d_none
+      pub fn $ty_id::none(self : $ty_id) -> Bool {
+        !self.any()
+      }
+    },
+  )
+
+  let d_bm = doc_quote("Packs lane mask bits into a `UInt32` bitmask.")
+  items.push(
+    @graft.quote! {
+      $d_bm
+      pub fn $ty_id::bitmask(self : $ty_id) -> UInt32 {
+        self.lo.bitmask() | (self.hi.bitmask() << $half_lanes)
+      }
+    },
+  )
+
+  let d_fs = doc_quote(
+    "Returns the index of the lowest active lane, or `None` if all lanes are inactive.",
+  )
+  items.push(
+    @graft.quote! {
+      $d_fs
+      pub fn $ty_id::first_set(self : $ty_id) -> Int32? {
+        let bm = self.bitmask()
+        if bm == 0U {
+          None
+        } else {
+          Some(bm.ctz())
+        }
+      }
+    },
+  )
+
+  let d_co = doc_quote("Counts the number of active lanes in `self`.")
+  items.push(
+    @graft.quote! {
+      $d_co
+      pub fn $ty_id::count_ones(self : $ty_id) -> Int32 {
+        self.bitmask().popcnt()
+      }
+    },
+  )
+
+  let d_lnot = doc_quote("Inverts every lane in `self`.")
+  items.push(
+    @graft.quote! {
+      $d_lnot
+      pub fn $ty_id::lnot(self : $ty_id) -> $ty_id {
+        { lo: self.lo.lnot(), hi: self.hi.lnot(), }
+      }
+    },
+  )
+
+  let d_andnot = doc_quote("Computes lane-wise `self & ~other`.")
+  items.push(
+    @graft.quote! {
+      $d_andnot
+      pub fn $ty_id::andnot(self : $ty_id, other : $ty_id) -> $ty_id {
+        { lo: self.lo.andnot(other.lo), hi: self.hi.andnot(other.hi), }
+      }
+    },
+  )
+
+  items.push(
+    @graft.quote! {
+      pub impl BitAnd for $ty_id with fn land(self, other) {
+        { lo: self.lo & other.lo, hi: self.hi & other.hi, }
+      }
+    },
+  )
+  items.push(
+    @graft.quote! {
+      pub impl BitOr for $ty_id with fn lor(self, other) {
+        { lo: self.lo | other.lo, hi: self.hi | other.hi, }
+      }
+    },
+  )
+  items.push(
+    @graft.quote! {
+      pub impl BitXOr for $ty_id with fn lxor(self, other) {
+        { lo: self.lo ^ other.lo, hi: self.hi ^ other.hi, }
+      }
+    },
+  )
+  items.push(
+    @graft.quote! {
+      pub impl Eq for $ty_id with fn equal(self, other) {
+        self.lo == other.lo && self.hi == other.hi
+      }
+    },
+  )
+  items.push(
+    @graft.quote! {
+      pub impl Debug for $ty_id with fn to_repr(self) {
+        Repr::ctor($ty_lit, [
+          (None, Debug::to_repr(self.lo)),
+          (None, Debug::to_repr(self.hi)),
+        ])
+      }
+    },
+  )
+
+  for entry in @elab.split_csv_args(arg_str(args, "selects", "")) {
+    match split_colon(entry) {
+      Some(#(lhs = mname, rhs = vty)) => {
+        let d_sel = doc_quote(
+          "Branchlessly selects lanes from `if_true` where `self` is active and `if_false` otherwise.",
+        )
+        let m_id = id(mname)
+        let vty_id = id(vty)
+        items.push(
+          @graft.quote! {
+            $d_sel
+            pub fn $ty_id::$m_id(
+              self : $ty_id,
+              if_true : $vty_id,
+              if_false : $vty_id,
+            ) -> $vty_id {
+              {
+                lo: self.lo.$m_id(if_true.lo, if_false.lo),
+                hi: self.hi.$m_id(if_true.hi, if_false.hi),
+              }
+            }
+          },
+        )
+      }
+      None => fail_diag("simd_gen::mask256: invalid select '\{entry}'", span~)
+    }
+  }
+  finish_items(items, "mask256(\{ty})")
+}

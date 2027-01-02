@@ -1,0 +1,56 @@
+///|
+/// Strongly typed 16-lane signed 8-bit vector backed by `V128`.
+/// Lanes are exposed as `Int32` values in `[-128, 127]` (wrapping low 8 bits on input).
+#@simd_gen.vec128(
+  lane="Int32",
+  lanes=16,
+  prefix="i8x16",
+  kind="s",
+  mask="Mask8x16",
+  bytes_view=true,
+  from_bytes=true,
+  arith="add,sub,neg",
+  bitwise=true,
+  shift=true,
+  ops="abs,add_sat,sub_sat,min,max,hmin,hmax",
+  masked="select_i8",
+)
+#valtype
+struct I8x16 {
+  raw : V128
+}
+
+///|
+pub fn I8x16::abs_diff(self : I8x16, other : I8x16) -> U8x16 {
+  { raw: @core_simd.i8x16_sub(self.max(other).raw, self.min(other).raw), }
+}
+
+///|
+pub fn I8x16::swizzle(self : I8x16, idx : U8x16) -> I8x16 {
+  { raw: @core_simd.i8x16_swizzle(self.raw, idx.raw), }
+}
+
+///|
+pub fn I8x16::widen_lo_i16(self : I8x16) -> I16x8 {
+  { raw: @core_simd.i16x8_extend_low_i8x16_s(self.raw), }
+}
+
+///|
+pub fn I8x16::widen_hi_i16(self : I8x16) -> I16x8 {
+  { raw: @core_simd.i16x8_extend_high_i8x16_s(self.raw), }
+}
+
+///|
+pub fn I8x16::extmul_lo_i16(self : I8x16, other : I8x16) -> I16x8 {
+  { raw: @core_simd.i16x8_extmul_low_i8x16_s(self.raw, other.raw), }
+}
+
+///|
+pub fn I8x16::extmul_hi_i16(self : I8x16, other : I8x16) -> I16x8 {
+  { raw: @core_simd.i16x8_extmul_high_i8x16_s(self.raw, other.raw), }
+}
+
+///|
+pub fn I8x16::extadd_pairwise_i16(self : I8x16) -> I16x8 {
+  { raw: @core_simd.i16x8_extadd_pairwise_i8x16_s(self.raw), }
+}

@@ -1,0 +1,45 @@
+///|
+/// Strongly typed 2-lane signed 64-bit vector backed by `V128`.
+#@simd_gen.vec128(
+  lane="Int64",
+  lanes=2,
+  prefix="i64x2",
+  kind="s",
+  mask="Mask64x2",
+  bytes_view=true,
+  arith="add,sub,mul,neg",
+  bitwise=true,
+  shift=true,
+  rotate=true,
+  ops="abs,min_sel:select_i64,max_sel:select_i64,hmin,hmax,hsum",
+  masked="select_i64",
+)
+#valtype
+struct I64x2 {
+  raw : V128
+}
+
+///|
+const U64_SIGN_BIAS : UInt64 = 0x8000_0000_0000_0000UL
+
+///|
+/// Strongly typed 2-lane unsigned 64-bit vector backed by `V128`.
+#@simd_gen.vec128(
+  lane="UInt64",
+  lanes=2,
+  prefix="i64x2",
+  kind="u",
+  cmp="u64_bias",
+  mask="Mask64x2",
+  bytes_view=true,
+  arith="add,sub,mul",
+  bitwise=true,
+  shift=true,
+  rotate=true,
+  ops="min_sel:select_u64,max_sel:select_u64,hmin,hmax,hsum",
+  masked="select_u64",
+)
+#valtype
+struct U64x2 {
+  raw : V128
+}

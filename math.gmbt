@@ -1,0 +1,242 @@
+///|
+type TrigReduced = #(r : F32x4, q : I32x4)
+
+///|
+#inline
+fn f32x4_pos_inf() -> F32x4 {
+  F32x4::from_v128(I32x4::splat(0x7F80_0000).to_v128())
+}
+
+///|
+#inline
+fn f32x4_neg_inf() -> F32x4 {
+  F32x4::from_v128(I32x4::splat(-8388608).to_v128())
+}
+
+///|
+#inline
+fn f32x4_nan() -> F32x4 {
+  F32x4::from_v128(I32x4::splat(0x7FC0_0000).to_v128())
+}
+
+///|
+#inline
+fn bad_trig_mask(x : F32x4) -> Mask32x4 {
+  x.ne(x) | x.abs().eq(f32x4_pos_inf())
+}
+
+///|
+/// High-precision branchless vector `exp(x)` on `F32x4` (pure `V128`, all targets).
+///
+/// Uses Cody-Waite range reduction mod `ln(2)` and a degree-5 minimax polynomial.
+/// Relative error `< 2e-6` across `[-87, 88]`; overflows to `+Inf`, underflows to
+/// `0.0F`, and preserves `NaN`.
+#@simd_gen.wide_math
+pub fn exp_f32x4(x : F32x4) -> F32x4 {
+  let zero = F32x4::zero()
+  let pos_inf = f32x4_pos_inf()
+  let max_x = F32x4::splat(88.72283935546875F)
+  let min_x = F32x4::splat(-87.3365478515625F)
+  let is_nan = x.ne(x)
+  let is_ovf = x.gt(max_x)
+  let is_udf = x.lt(min_x)
+  let xc = x.clamp(min_x, max_x)
+
+  let inv_ln2 = F32x4::splat(1.4426950408889634F)
+  let ln2_hi = F32x4::splat(0.693359375F)
+  let ln2_lo = F32x4::splat(-2.12194440e-4F)
+  let k = (xc * inv_ln2).round_even()
+  let r = k.mul_add(-ln2_lo, k.mul_add(-ln2_hi, xc))
+
+  let p = F32x4::splat(1.9875691500e-4F).mul_add(
+    r,
+    F32x4::splat(1.3981999507e-3F),
+  )
+  let p = p.mul_add(r, F32x4::splat(8.3334519073e-3F))
+  let p = p.mul_add(r, F32x4::splat(4.1665795894e-2F))
+  let p = p.mul_add(r, F32x4::splat(1.6666665459e-1F))
+  let p = p.mul_add(r, F32x4::splat(0.5F))
+  let p = p.mul_add(r * r, r + F32x4::splat(1.0F))
+
+  let ki = k.trunc_sat_i32()
+  let k1 = ki.shr(1)
+  let k2 = ki - k1
+  let bias = I32x4::splat(127)
+  let pow1 = F32x4::from_v128((k1 + bias).shl(23).to_v128())
+  let pow2 = F32x4::from_v128((k2 + bias).shl(23).to_v128())
+  let res = p * pow1 * pow2
+
+  let res = is_udf.select_f32(zero, res)
+  let res = is_ovf.select_f32(pos_inf, res)
+  is_nan.select_f32(x, res)
+}
+
+///|
+/// High-precision branchless natural logarithm `ln(x)` on `F32x4` (pure `V128`, all targets).
+///
+/// Extracts IEEE-754 exponent and mantissa reduced to `[sqrt(0.5), sqrt(2)]`, then
+/// evaluates an odd minimax series in `z = (m - 1) / (m + 1)`. Error `< 2e-6` on
+/// normal positives; returns `-Inf` for `0`, `+Inf` for `+Inf`, and `NaN` for `< 0` / `NaN`.
+pub fn log_f32x4(x : F32x4) -> F32x4 {
+  let zero = F32x4::zero()
+  let one = F32x4::splat(1.0F)
+  let pos_inf = f32x4_pos_inf()
+  let neg_inf = f32x4_neg_inf()
+  let nan_v = f32x4_nan()
+
+  let is_nan = x.ne(x)
+  let is_neg = x.lt(zero)
+  let is_zero = x.eq(zero)
+  let is_inf = x.eq(pos_inf)
+
+  let min_norm = F32x4::from_v128(I32x4::splat(0x0080_0000).to_v128())
+  let safe_x = (is_nan | is_neg | is_zero | is_inf).select_f32(one, x)
+  let is_sub = safe_x.lt(min_norm)
+  let norm_x = is_sub.select_f32(safe_x * F32x4::splat(8388608.0F), safe_x)
+  let bits = I32x4::from_v128(norm_x.to_v128())
+  let e_raw = U32x4::from_v128(bits.to_v128()).shr(23) & U32x4::splat(0xFFU)
+  let e_bias = I32x4::splat(127) +
+    is_sub.select_i32(I32x4::splat(23), I32x4::zero())
+  let e_i = I32x4::from_v128(e_raw.to_v128()) - e_bias
+  let mant_bits = (bits & I32x4::splat(0x007F_FFFF)) | I32x4::splat(0x3F80_0000)
+  let m0 = F32x4::from_v128(mant_bits.to_v128())
+
+  let big_m = m0.gt(F32x4::splat(1.41421356237F))
+  let m = big_m.select_f32(m0 * F32x4::splat(0.5F), m0)
+  let e_f = e_i.to_f32() + big_m.select_f32(one, zero)
+  let z = (m - one) / (m + one)
+  let z2 = z * z
+  let poly = F32x4::splat(1.0F / 9.0F).mul_add(z2, F32x4::splat(1.0F / 7.0F))
+  let poly = poly.mul_add(z2, F32x4::splat(1.0F / 5.0F))
+  let poly = poly.mul_add(z2, F32x4::splat(1.0F / 3.0F))
+  let poly = poly.mul_add(z2, one)
+  let ln_m = z * F32x4::splat(2.0F) * poly
+
+  let ln2_hi = F32x4::splat(0.693359375F)
+  let ln2_lo = F32x4::splat(-2.12194440e-4F)
+  let res = e_f.mul_add(ln2_hi, e_f.mul_add(ln2_lo, ln_m))
+
+  let res = is_inf.select_f32(pos_inf, res)
+  let res = is_zero.select_f32(neg_inf, res)
+  (is_nan | is_neg).select_f32(nan_v, res)
+}
+
+///|
+fn reduce_trig_f32x4(x : F32x4) -> TrigReduced {
+  let inv_pi2 = F32x4::splat(0.6366197723675814F)
+  let pi2_1 = F32x4::splat(1.5703125F)
+  let pi2_2 = F32x4::splat(4.837512969970703e-4F)
+  let pi2_3 = F32x4::splat(7.549789948768648e-8F)
+  let q = (x * inv_pi2).round_even()
+  let r = q.mul_add(-pi2_1, x)
+  let r = q.mul_add(-pi2_2, r)
+  let r = q.mul_add(-pi2_3, r)
+  #(r = r, q = q.trunc_sat_i32())
+}
+
+///|
+fn eval_sin_poly(r : F32x4, r2 : F32x4) -> F32x4 {
+  let p = F32x4::splat(-1.9515295891e-4F).mul_add(
+    r2,
+    F32x4::splat(8.3321608736e-3F),
+  )
+  let p = p.mul_add(r2, F32x4::splat(-1.6666654611e-1F))
+  p.mul_add(r2 * r, r)
+}
+
+///|
+fn eval_cos_poly(r2 : F32x4) -> F32x4 {
+  let p = F32x4::splat(2.4433157118e-5F).mul_add(
+    r2,
+    F32x4::splat(-1.3887316255e-3F),
+  )
+  let p = p.mul_add(r2, F32x4::splat(4.1666645683e-2F))
+  p.mul_add(r2, F32x4::splat(-0.5F)).mul_add(r2, F32x4::splat(1.0F))
+}
+
+///|
+/// High-precision branchless `sin(x)` on `F32x4` (pure `V128`, all targets).
+///
+/// Uses 3-term Cody-Waite reduction mod `pi/2` and Cephes minimax polynomials.
+/// Max abs error `< 2e-6` across `[-50, 50]`; returns `NaN` for `NaN` / `±Inf`.
+pub fn sin_f32x4(x : F32x4) -> F32x4 {
+  let bad = bad_trig_mask(x)
+  let nan_v = f32x4_nan()
+  let #(r~, q = qi) = reduce_trig_f32x4(x)
+  let r2 = r * r
+  let s = eval_sin_poly(r, r2)
+  let c = eval_cos_poly(r2)
+
+  let use_cos = (qi & I32x4::splat(1)).ne(I32x4::zero())
+  let mag = use_cos.select_f32(c, s)
+  let neg = (qi & I32x4::splat(2)).ne(I32x4::zero())
+  let res = neg.select_f32(-mag, mag)
+  bad.select_f32(nan_v, res)
+}
+
+///|
+/// High-precision branchless `cos(x)` on `F32x4` (pure `V128`, all targets).
+///
+/// Uses 3-term Cody-Waite reduction mod `pi/2` and Cephes minimax polynomials.
+/// Max abs error `< 2e-6` across `[-50, 50]`; returns `NaN` for `NaN` / `±Inf`.
+pub fn cos_f32x4(x : F32x4) -> F32x4 {
+  let bad = bad_trig_mask(x)
+  let nan_v = f32x4_nan()
+  let #(r~, q = qi) = reduce_trig_f32x4(x)
+  let r2 = r * r
+  let s = eval_sin_poly(r, r2)
+  let c = eval_cos_poly(r2)
+
+  let use_sin = (qi & I32x4::splat(1)).ne(I32x4::zero())
+  let mag = use_sin.select_f32(s, c)
+  let neg = ((qi + I32x4::splat(1)) & I32x4::splat(2)).ne(I32x4::zero())
+  let res = neg.select_f32(-mag, mag)
+  bad.select_f32(nan_v, res)
+}
+
+///|
+/// Vector `pow(base, exp)` on positive bases (pure `V128`, all targets).
+///
+/// Evaluates `exp_f32x4(exp * log_f32x4(base))`, with exact handling for
+/// `exp == 0` (`1.0F`), `base == 1.0F` (`1.0F`), and `base == 0 && exp > 0` (`0.0F`).
+pub fn pow_f32x4(base : F32x4, exp : F32x4) -> F32x4 {
+  let zero = F32x4::zero()
+  let one = F32x4::splat(1.0F)
+  let res = exp_f32x4(exp * log_f32x4(base))
+  let zero_base = base.eq(zero) & exp.gt(zero)
+  let res = zero_base.select_f32(zero, res)
+  let is_one = exp.eq(zero) | base.eq(one)
+  is_one.select_f32(one, res)
+}
+
+///|
+/// Evaluates `2^x` on `F32x4` via `exp_f32x4(x * ln(2))`.
+pub fn exp2_f32x4(x : F32x4) -> F32x4 {
+  exp_f32x4(x * F32x4::splat(0.6931471805599453F))
+}
+
+///|
+/// Evaluates `log2(x)` on `F32x4` (supports positive subnormals) via `log_f32x4(x) * log2(e)`.
+pub fn log2_f32x4(x : F32x4) -> F32x4 {
+  log_f32x4(x) * F32x4::splat(1.4426950408889634F)
+}
+
+///|
+/// Computes `(sin(x), cos(x))` simultaneously sharing range reduction mod `pi/2`.
+pub fn sincos_f32x4(x : F32x4) -> (F32x4, F32x4) {
+  let bad = bad_trig_mask(x)
+  let nan_v = f32x4_nan()
+  let #(r~, q = qi) = reduce_trig_f32x4(x)
+  let r2 = r * r
+  let s = eval_sin_poly(r, r2)
+  let c = eval_cos_poly(r2)
+  let odd = (qi & I32x4::splat(1)).ne(I32x4::zero())
+  let sin_mag = odd.select_f32(c, s)
+  let cos_mag = odd.select_f32(s, c)
+  let sin_neg = (qi & I32x4::splat(2)).ne(I32x4::zero())
+  let cos_neg = ((qi + I32x4::splat(1)) & I32x4::splat(2)).ne(I32x4::zero())
+  (
+    bad.select_f32(nan_v, sin_neg.select_f32(-sin_mag, sin_mag)),
+    bad.select_f32(nan_v, cos_neg.select_f32(-cos_mag, cos_mag)),
+  )
+}

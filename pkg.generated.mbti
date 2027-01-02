@@ -1,0 +1,1437 @@
+// Generated file, DON'T EDIT IT
+package "graft-contrib/simd"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const F32X4_LANES : Int32 = 4
+
+pub const F32X8_LANES : Int32 = 8
+
+pub const F64X2_LANES : Int32 = 2
+
+pub const F64X4_LANES : Int32 = 4
+
+pub const I32X4_LANES : Int32 = 4
+
+pub const I32X8_LANES : Int32 = 8
+
+pub const U32X4_LANES : Int32 = 4
+
+pub const U32X8_LANES : Int32 = 8
+
+pub const U8X16_LANES : Int32 = 16
+
+pub const U8X32_LANES : Int32 = 32
+
+pub fn blend_u8_256(FixedArray[Byte], FixedArray[Byte], FixedArray[Byte], Int32) -> Unit
+
+pub fn cos_f32x4(F32x4) -> F32x4
+
+pub fn cos_f32x8(F32x8) -> F32x8
+
+pub fn count_byte_bytes(BytesView, Byte) -> Int32
+
+pub fn dot_f32(FixedArray[Float], FixedArray[Float]) -> Float
+
+pub fn dot_f32_buf(F32Buf, F32Buf) -> Float
+
+pub fn dot_f64_buf(F64Buf, F64Buf) -> Double
+
+pub fn eq_ignore_ascii_case(BytesView, BytesView) -> Bool
+
+pub fn exp2_f32x4(F32x4) -> F32x4
+
+pub fn exp2_f32x8(F32x8) -> F32x8
+
+pub fn exp_f32x4(F32x4) -> F32x4
+
+pub fn exp_f32x8(F32x8) -> F32x8
+
+pub fn fill_u8(FixedArray[Byte], Byte) -> Unit
+
+pub fn find_any_byte(BytesView, NibbleLut, BytesView, start? : Int32) -> Int32
+
+pub fn find_byte(FixedArray[Byte], Byte, start? : Int32) -> Int32
+
+pub fn find_byte2_bytes(BytesView, Byte, Byte, start? : Int32) -> Int32
+
+pub fn find_byte3_bytes(BytesView, Byte, Byte, Byte, start? : Int32) -> Int32
+
+pub fn find_byte_bytes(BytesView, Byte, start? : Int32) -> Int32
+
+pub fn find_subslice_bytes(BytesView, BytesView) -> Int32
+
+pub fn find_u16_string(String, UInt16, start? : Int32) -> Int32
+
+pub fn for_each_f32x4_mut(F32Buf, (F32x4) -> F32x4, (Float) -> Float) -> Unit
+
+pub fn for_each_f64x2_mut(F64Buf, (F64x2) -> F64x2, (Double) -> Double) -> Unit
+
+pub fn for_each_i32x4_mut(I32Buf, (I32x4) -> I32x4, (Int32) -> Int32) -> Unit
+
+pub fn for_each_u8x16_mut(FixedArray[Byte], (U8x16) -> U8x16, (Byte) -> Byte) -> Unit
+
+pub fn is_ascii_bytes(BytesView) -> Bool
+
+pub fn is_ascii_string(String) -> Bool
+
+pub fn lerp_u8(FixedArray[Byte], FixedArray[Byte], FixedArray[Byte], Byte) -> Unit
+
+pub fn linear_to_srgb_f32x4(F32x4) -> F32x4
+
+pub fn log2_f32x4(F32x4) -> F32x4
+
+pub fn log2_f32x8(F32x8) -> F32x8
+
+pub fn log_f32x4(F32x4) -> F32x4
+
+pub fn log_f32x8(F32x8) -> F32x8
+
+pub fn map_u8x16(FixedArray[Byte], FixedArray[Byte], (U8x16) -> U8x16, (Byte) -> Byte) -> Unit
+
+pub fn match_byte_16(U8x16, Byte) -> UInt32
+
+pub fn match_empty_16(U8x16) -> UInt32
+
+pub fn match_empty_or_deleted_16(U8x16) -> UInt32
+
+pub fn memcmp_bytes(BytesView, BytesView) -> Int32
+
+pub fn memeq_bytes(BytesView, BytesView) -> Bool
+
+pub fn pow_f32x4(F32x4, F32x4) -> F32x4
+
+pub fn pow_f32x8(F32x8, F32x8) -> F32x8
+
+pub fn premul_src_over_rgba8(FixedArray[Byte], FixedArray[Byte]) -> Unit
+
+pub fn premul_src_over_u8x16(U8x16, U8x16) -> U8x16
+
+pub fn rfind_byte_bytes(BytesView, Byte) -> Int32
+
+pub fn rgba8_to_soa_u16(U8x16, U8x16) -> (U16x8, U16x8, U16x8, U16x8)
+
+pub fn sin_f32x4(F32x4) -> F32x4
+
+pub fn sin_f32x8(F32x8) -> F32x8
+
+pub fn sincos_f32x4(F32x4) -> (F32x4, F32x4)
+
+pub fn sincos_f32x8(F32x8) -> (F32x8, F32x8)
+
+pub fn soa_u16_to_rgba8(U16x8, U16x8, U16x8, U16x8) -> (U8x16, U8x16)
+
+pub fn srgb_to_linear_f32x4(F32x4) -> F32x4
+
+pub fn swap_rb_rgba8(FixedArray[Byte], FixedArray[Byte]) -> Unit
+
+pub fn to_ascii_lowercase_in_place(FixedArray[Byte]) -> Unit
+
+pub fn to_ascii_uppercase_in_place(FixedArray[Byte]) -> Unit
+
+pub fn validate_utf8_bytes(BytesView) -> Bool
+
+pub fn xor_u8_in_place(FixedArray[Byte], FixedArray[Byte]) -> Unit
+
+// Errors
+
+// Types and methods
+type F32Buf
+pub fn F32Buf::as_bytes(Self) -> FixedArray[Byte]
+#alias("_[_]")
+pub fn F32Buf::at(Self, Int32) -> Float
+pub fn F32Buf::copy_from(Self, Self, count? : Int32) -> Unit
+pub fn F32Buf::fill(Self, Float) -> Unit
+pub fn F32Buf::from_array(FixedArray[Float]) -> Self
+pub fn F32Buf::from_bytes(BytesView) -> Self
+pub fn F32Buf::length(Self) -> Int32
+pub fn F32Buf::load_x4(Self, Int32) -> F32x4
+pub fn F32Buf::load_x8(Self, Int32) -> F32x8
+pub fn F32Buf::make(Int32, Float) -> Self
+#alias("_[_]=_")
+pub fn F32Buf::set(Self, Int32, Float) -> Unit
+pub fn F32Buf::store_x4(Self, Int32, F32x4) -> Unit
+pub fn F32Buf::store_x8(Self, Int32, F32x8) -> Unit
+pub fn F32Buf::to_array(Self) -> FixedArray[Float]
+pub fn F32Buf::unsafe_load_x4(Self, Int32) -> F32x4
+pub fn F32Buf::unsafe_load_x8(Self, Int32) -> F32x8
+pub fn F32Buf::unsafe_store_x4(Self, Int32, F32x4) -> Unit
+pub fn F32Buf::unsafe_store_x8(Self, Int32, F32x8) -> Unit
+
+type F32x4
+pub fn F32x4::abs(Self) -> Self
+pub fn F32x4::ceil(Self) -> Self
+pub fn F32x4::clamp(Self, Self, Self) -> Self
+pub fn F32x4::copysign(Self, Self) -> Self
+pub fn F32x4::dot(Self, Self) -> Float
+pub fn F32x4::eq(Self, Self) -> Mask32x4
+pub fn F32x4::floor(Self) -> Self
+pub fn F32x4::from_bits(U32x4) -> Self
+pub fn F32x4::from_v128(V128) -> Self
+pub fn F32x4::ge(Self, Self) -> Mask32x4
+pub fn F32x4::gt(Self, Self) -> Mask32x4
+pub fn F32x4::hmax(Self) -> Float
+pub fn F32x4::hmin(Self) -> Float
+pub fn F32x4::hsum(Self) -> Float
+pub fn F32x4::is_finite(Self) -> Mask32x4
+pub fn F32x4::is_infinite(Self) -> Mask32x4
+pub fn F32x4::is_nan(Self) -> Mask32x4
+pub fn F32x4::lane(Self, Int32) -> Float
+pub fn F32x4::le(Self, Self) -> Mask32x4
+pub fn F32x4::lerp(Self, Self, Self) -> Self
+pub fn F32x4::load_array(FixedArray[Float], Int32) -> Self
+pub fn F32x4::load_bytes(FixedArray[Byte], Int32) -> Self
+pub fn F32x4::load_bytes_view(BytesView, Int32) -> Self
+pub fn F32x4::lt(Self, Self) -> Mask32x4
+pub fn F32x4::masked_add(Self, Mask32x4, Self) -> Self
+pub fn F32x4::masked_mul(Self, Mask32x4, Self) -> Self
+pub fn F32x4::masked_replace(Self, Mask32x4, Self) -> Self
+pub fn F32x4::masked_sub(Self, Mask32x4, Self) -> Self
+pub fn F32x4::max(Self, Self) -> Self
+pub fn F32x4::min(Self, Self) -> Self
+pub fn F32x4::mul_add(Self, Self, Self) -> Self
+pub fn F32x4::mul_sub(Self, Self, Self) -> Self
+pub fn F32x4::mul_sub_from(Self, Self, Self) -> Self
+pub fn F32x4::ne(Self, Self) -> Mask32x4
+pub fn F32x4::new(Float, Float, Float, Float) -> Self
+pub fn F32x4::pmax(Self, Self) -> Self
+pub fn F32x4::pmin(Self, Self) -> Self
+pub fn F32x4::recip(Self) -> Self
+pub fn F32x4::replace_lane(Self, Int32, Float) -> Self
+pub fn F32x4::round_even(Self) -> Self
+pub fn F32x4::rsqrt(Self) -> Self
+pub fn F32x4::splat(Float) -> Self
+pub fn F32x4::sqrt(Self) -> Self
+pub fn F32x4::store_array(Self, FixedArray[Float], Int32) -> Unit
+pub fn F32x4::store_bytes(Self, FixedArray[Byte], Int32) -> Unit
+pub fn F32x4::to_bits(Self) -> U32x4
+pub fn F32x4::to_f64_hi(Self) -> F64x2
+pub fn F32x4::to_f64_lo(Self) -> F64x2
+pub fn F32x4::to_v128(Self) -> V128
+pub fn F32x4::trunc(Self) -> Self
+pub fn F32x4::trunc_sat_i32(Self) -> I32x4
+pub fn F32x4::trunc_sat_u32(Self) -> U32x4
+pub fn F32x4::unsafe_load_bytes(FixedArray[Byte], Int32) -> Self
+pub fn F32x4::unsafe_store_bytes(Self, FixedArray[Byte], Int32) -> Unit
+pub fn F32x4::zero() -> Self
+pub impl Add for F32x4
+pub impl Div for F32x4
+pub impl Eq for F32x4
+pub impl Mul for F32x4
+pub impl Neg for F32x4
+pub impl Sub for F32x4
+pub impl @debug.Debug for F32x4
+
+pub struct F32x8 {
+  lo : F32x4
+  hi : F32x4
+}
+pub fn F32x8::abs(Self) -> Self
+pub fn F32x8::blend(Mask32x8, Self, Self) -> Self
+pub fn F32x8::ceil(Self) -> Self
+pub fn F32x8::clamp(Self, Self, Self) -> Self
+pub fn F32x8::copysign(Self, Self) -> Self
+pub fn F32x8::dot(Self, Self) -> Float
+pub fn F32x8::eq(Self, Self) -> Mask32x8
+pub fn F32x8::floor(Self) -> Self
+pub fn F32x8::from_halves(F32x4, F32x4) -> Self
+pub fn F32x8::ge(Self, Self) -> Mask32x8
+pub fn F32x8::gt(Self, Self) -> Mask32x8
+pub fn F32x8::hmax(Self) -> Float
+pub fn F32x8::hmin(Self) -> Float
+pub fn F32x8::hsum(Self) -> Float
+pub fn F32x8::lane(Self, Int32) -> Float
+pub fn F32x8::le(Self, Self) -> Mask32x8
+pub fn F32x8::lerp(Self, Self, Self) -> Self
+pub fn F32x8::load_array(FixedArray[Float], Int32) -> Self
+pub fn F32x8::load_bytes(FixedArray[Byte], Int32) -> Self
+pub fn F32x8::lt(Self, Self) -> Mask32x8
+pub fn F32x8::masked_add(Self, Mask32x8, Self) -> Self
+pub fn F32x8::masked_mul(Self, Mask32x8, Self) -> Self
+pub fn F32x8::masked_replace(Self, Mask32x8, Self) -> Self
+pub fn F32x8::masked_sub(Self, Mask32x8, Self) -> Self
+pub fn F32x8::max(Self, Self) -> Self
+pub fn F32x8::min(Self, Self) -> Self
+pub fn F32x8::mul_add(Self, Self, Self) -> Self
+pub fn F32x8::ne(Self, Self) -> Mask32x8
+pub fn F32x8::new(Float, Float, Float, Float, Float, Float, Float, Float) -> Self
+pub fn F32x8::pmax(Self, Self) -> Self
+pub fn F32x8::pmin(Self, Self) -> Self
+pub fn F32x8::recip(Self) -> Self
+pub fn F32x8::round_even(Self) -> Self
+pub fn F32x8::rsqrt(Self) -> Self
+pub fn F32x8::splat(Float) -> Self
+pub fn F32x8::sqrt(Self) -> Self
+pub fn F32x8::store_array(Self, FixedArray[Float], Int32) -> Unit
+pub fn F32x8::store_bytes(Self, FixedArray[Byte], Int32) -> Unit
+pub fn F32x8::trunc(Self) -> Self
+pub fn F32x8::unsafe_load_bytes(FixedArray[Byte], Int32) -> Self
+pub fn F32x8::unsafe_store_bytes(Self, FixedArray[Byte], Int32) -> Unit
+pub fn F32x8::zero() -> Self
+pub impl Add for F32x8
+pub impl Div for F32x8
+pub impl Eq for F32x8
+pub impl Mul for F32x8
+pub impl Neg for F32x8
+pub impl Sub for F32x8
+pub impl @debug.Debug for F32x8
+
+type F64Buf
+pub fn F64Buf::as_bytes(Self) -> FixedArray[Byte]
+#alias("_[_]")
+pub fn F64Buf::at(Self, Int32) -> Double
+pub fn F64Buf::copy_from(Self, Self, count? : Int32) -> Unit
+pub fn F64Buf::fill(Self, Double) -> Unit
+pub fn F64Buf::from_array(FixedArray[Double]) -> Self
+pub fn F64Buf::from_bytes(BytesView) -> Self
+pub fn F64Buf::length(Self) -> Int32
+pub fn F64Buf::load_x2(Self, Int32) -> F64x2
+pub fn F64Buf::load_x4(Self, Int32) -> F64x4
+pub fn F64Buf::make(Int32, Double) -> Self
+#alias("_[_]=_")
+pub fn F64Buf::set(Self, Int32, Double) -> Unit
+pub fn F64Buf::store_x2(Self, Int32, F64x2) -> Unit
+pub fn F64Buf::store_x4(Self, Int32, F64x4) -> Unit
+pub fn F64Buf::to_array(Self) -> FixedArray[Double]
+pub fn F64Buf::unsafe_load_x2(Self, Int32) -> F64x2
+pub fn F64Buf::unsafe_store_x2(Self, Int32, F64x2) -> Unit
+
+type F64x2
+pub fn F64x2::abs(Self) -> Self
+pub fn F64x2::ceil(Self) -> Self
+pub fn F64x2::clamp(Self, Self, Self) -> Self
+pub fn F64x2::copysign(Self, Self) -> Self
+pub fn F64x2::demote_f32_zero(Self) -> F32x4
+pub fn F64x2::dot(Self, Self) -> Double
+pub fn F64x2::eq(Self, Self) -> Mask64x2
+pub fn F64x2::floor(Self) -> Self
+pub fn F64x2::from_bits(U64x2) -> Self
+pub fn F64x2::from_v128(V128) -> Self
+pub fn F64x2::ge(Self, Self) -> Mask64x2
+pub fn F64x2::gt(Self, Self) -> Mask64x2
+pub fn F64x2::hmax(Self) -> Double
+pub fn F64x2::hmin(Self) -> Double
+pub fn F64x2::hsum(Self) -> Double
+pub fn F64x2::is_finite(Self) -> Mask64x2
+pub fn F64x2::is_infinite(Self) -> Mask64x2
+pub fn F64x2::is_nan(Self) -> Mask64x2
+pub fn F64x2::lane(Self, Int32) -> Double
+pub fn F64x2::le(Self, Self) -> Mask64x2
+pub fn F64x2::lerp(Self, Self, Self) -> Self
+pub fn F64x2::load_array(FixedArray[Double], Int32) -> Self
+pub fn F64x2::load_bytes(FixedArray[Byte], Int32) -> Self
+pub fn F64x2::load_bytes_view(BytesView, Int32) -> Self
+pub fn F64x2::lt(Self, Self) -> Mask64x2
+pub fn F64x2::masked_add(Self, Mask64x2, Self) -> Self
+pub fn F64x2::masked_mul(Self, Mask64x2, Self) -> Self
+pub fn F64x2::masked_replace(Self, Mask64x2, Self) -> Self
+pub fn F64x2::masked_sub(Self, Mask64x2, Self) -> Self
+pub fn F64x2::max(Self, Self) -> Self
+pub fn F64x2::min(Self, Self) -> Self
+pub fn F64x2::mul_add(Self, Self, Self) -> Self
+pub fn F64x2::mul_sub(Self, Self, Self) -> Self
+pub fn F64x2::mul_sub_from(Self, Self, Self) -> Self
+pub fn F64x2::ne(Self, Self) -> Mask64x2
+pub fn F64x2::new(Double, Double) -> Self
+pub fn F64x2::pmax(Self, Self) -> Self
+pub fn F64x2::pmin(Self, Self) -> Self
+pub fn F64x2::recip(Self) -> Self
+pub fn F64x2::replace_lane(Self, Int32, Double) -> Self
+pub fn F64x2::round_even(Self) -> Self
+pub fn F64x2::rsqrt(Self) -> Self
+pub fn F64x2::splat(Double) -> Self
+pub fn F64x2::sqrt(Self) -> Self
+pub fn F64x2::store_array(Self, FixedArray[Double], Int32) -> Unit
+pub fn F64x2::store_bytes(Self, FixedArray[Byte], Int32) -> Unit
+pub fn F64x2::to_bits(Self) -> U64x2
+pub fn F64x2::to_v128(Self) -> V128
+pub fn F64x2::trunc(Self) -> Self
+pub fn F64x2::trunc_sat_i32_zero(Self) -> I32x4
+pub fn F64x2::trunc_sat_u32_zero(Self) -> U32x4
+pub fn F64x2::unsafe_load_bytes(FixedArray[Byte], Int32) -> Self
+pub fn F64x2::unsafe_store_bytes(Self, FixedArray[Byte], Int32) -> Unit
+pub fn F64x2::zero() -> Self
+pub impl Add for F64x2
+pub impl Div for F64x2
+pub impl Eq for F64x2
+pub impl Mul for F64x2
+pub impl Neg for F64x2
+pub impl Sub for F64x2
+pub impl @debug.Debug for F64x2
+
+pub struct F64x4 {
+  lo : F64x2
+  hi : F64x2
+}
+pub fn F64x4::abs(Self) -> Self
+pub fn F64x4::blend(Mask64x4, Self, Self) -> Self
+pub fn F64x4::dot(Self, Self) -> Double
+pub fn F64x4::eq(Self, Self) -> Mask64x4
+pub fn F64x4::from_halves(F64x2, F64x2) -> Self
+pub fn F64x4::hmax(Self) -> Double
+pub fn F64x4::hmin(Self) -> Double
+pub fn F64x4::hsum(Self) -> Double
+pub fn F64x4::lane(Self, Int32) -> Double
+pub fn F64x4::load_bytes(FixedArray[Byte], Int32) -> Self
+pub fn F64x4::lt(Self, Self) -> Mask64x4
+pub fn F64x4::masked_add(Self, Mask64x4, Self) -> Self
+pub fn F64x4::masked_mul(Self, Mask64x4, Self) -> Self
+pub fn F64x4::masked_replace(Self, Mask64x4, Self) -> Self
+pub fn F64x4::masked_sub(Self, Mask64x4, Self) -> Self
+pub fn F64x4::max(Self, Self) -> Self
+pub fn F64x4::min(Self, Self) -> Self
+pub fn F64x4::mul_add(Self, Self, Self) -> Self
+pub fn F64x4::new(Double, Double, Double, Double) -> Self
+pub fn F64x4::splat(Double) -> Self
+pub fn F64x4::sqrt(Self) -> Self
+pub fn F64x4::store_bytes(Self, FixedArray[Byte], Int32) -> Unit
+pub fn F64x4::zero() -> Self
+pub impl Add for F64x4
+pub impl Div for F64x4
+pub impl Eq for F64x4
+pub impl Mul for F64x4
+pub impl Neg for F64x4
+pub impl Sub for F64x4
+pub impl @debug.Debug for F64x4
+
+type I16Buf
+#alias("_[_]")
+pub fn I16Buf::at(Self, Int32) -> Int16
+pub fn I16Buf::fill(Self, Int16) -> Unit
+pub fn I16Buf::length(Self) -> Int32
+pub fn I16Buf::load_x8(Self, Int32) -> I16x8
+pub fn I16Buf::make(Int32, Int16) -> Self
+#alias("_[_]=_")
+pub fn I16Buf::set(Self, Int32, Int16) -> Unit
+
+pub struct I16x16 {
+  lo : I16x8
+  hi : I16x8
+}
+pub fn I16x16::blend(Mask16x16, Self, Self) -> Self
+pub fn I16x16::eq(Self, Self) -> Mask16x16
+pub fn I16x16::from_halves(I16x8, I16x8) -> Self
+pub fn I16x16::gt(Self, Self) -> Mask16x16
+pub fn I16x16::hmax(Self) -> Int16
+pub fn I16x16::hmin(Self) -> Int16
+pub fn I16x16::hsum(Self) -> Int16
+pub fn I16x16::lane(Self, Int32) -> Int16
+pub fn I16x16::load_bytes(FixedArray[Byte], Int32) -> Self
+pub fn I16x16::lt(Self, Self) -> Mask16x16
+pub fn I16x16::masked_add(Self, Mask16x16, Self) -> Self
+pub fn I16x16::masked_mul(Self, Mask16x16, Self) -> Self
+pub fn I16x16::masked_replace(Self, Mask16x16, Self) -> Self
+pub fn I16x16::masked_sub(Self, Mask16x16, Self) -> Self
+pub fn I16x16::max(Self, Self) -> Self
+pub fn I16x16::min(Self, Self) -> Self
+pub fn I16x16::splat(Int16) -> Self
+pub fn I16x16::store_bytes(Self, FixedArray[Byte], Int32) -> Unit
+pub fn I16x16::zero() -> Self
+pub impl Add for I16x16
+pub impl BitAnd for I16x16
+pub impl BitOr for I16x16
+pub impl BitXOr for I16x16
+pub impl Eq for I16x16
+pub impl Mul for I16x16
+pub impl Neg for I16x16
+pub impl Sub for I16x16
+pub impl @debug.Debug for I16x16
+
+type I16x8
+pub fn I16x8::abs(Self) -> Self
+pub fn I16x8::abs_diff(Self, Self) -> U16x8
+pub fn I16x8::add_sat(Self, Self) -> Self
+pub fn I16x8::andnot(Self, Self) -> Self
+pub fn I16x8::dot_i32(Self, Self) -> I32x4
+pub fn I16x8::eq(Self, Self) -> Mask16x8
+pub fn I16x8::extmul_hi_i32(Self, Self) -> I32x4
+pub fn I16x8::extmul_lo_i32(Self, Self) -> I32x4
+pub fn I16x8::from_v128(V128) -> Self
+pub fn I16x8::ge(Self, Self) -> Mask16x8
+pub fn I16x8::gt(Self, Self) -> Mask16x8
+pub fn I16x8::hmax(Self) -> Int16
+pub fn I16x8::hmin(Self) -> Int16
+pub fn I16x8::hsum(Self) -> Int16
+pub fn I16x8::lane(Self, Int32) -> Int16
+pub fn I16x8::le(Self, Self) -> Mask16x8
+pub fn I16x8::lnot(Self) -> Self
+pub fn I16x8::load_bytes(FixedArray[Byte], Int32) -> Self
+pub fn I16x8::load_bytes_view(BytesView, Int32) -> Self
+pub fn I16x8::lt(Self, Self) -> Mask16x8
+pub fn I16x8::masked_add(Self, Mask16x8, Self) -> Self
+pub fn I16x8::masked_mul(Self, Mask16x8, Self) -> Self
+pub fn I16x8::masked_replace(Self, Mask16x8, Self) -> Self
+pub fn I16x8::masked_sub(Self, Mask16x8, Self) -> Self
+pub fn I16x8::max(Self, Self) -> Self
+pub fn I16x8::min(Self, Self) -> Self
+pub fn I16x8::narrow_i8(Self, Self) -> I8x16
+pub fn I16x8::narrow_u8(Self, Self) -> U8x16
+pub fn I16x8::ne(Self, Self) -> Mask16x8
+pub fn I16x8::new(Int16, Int16, Int16, Int16, Int16, Int16, Int16, Int16) -> Self
+pub fn I16x8::replace_lane(Self, Int32, Int16) -> Self
+pub fn I16x8::shl(Self, Int32) -> Self
+pub fn I16x8::shr(Self, Int32) -> Self
+pub fn I16x8::splat(Int16) -> Self
+pub fn I16x8::store_bytes(Self, FixedArray[Byte], Int32) -> Unit
+pub fn I16x8::sub_sat(Self, Self) -> Self
+pub fn I16x8::to_v128(Self) -> V128
+pub fn I16x8::unsafe_load_bytes(FixedArray[Byte], Int32) -> Self
+pub fn I16x8::unsafe_store_bytes(Self, FixedArray[Byte], Int32) -> Unit
+pub fn I16x8::widen_hi_i32(Self) -> I32x4
+pub fn I16x8::widen_lo_i32(Self) -> I32x4
+pub fn I16x8::zero() -> Self
+pub impl Add for I16x8
+pub impl BitAnd for I16x8
+pub impl BitOr for I16x8
+pub impl BitXOr for I16x8
+pub impl Eq for I16x8
+pub impl Mul for I16x8
+pub impl Neg for I16x8
+pub impl Shl for I16x8
+pub impl Shr for I16x8
+pub impl Sub for I16x8
+pub impl @debug.Debug for I16x8
+
+type I32Buf
+pub fn I32Buf::as_bytes(Self) -> FixedArray[Byte]
+#alias("_[_]")
+pub fn I32Buf::at(Self, Int32) -> Int32
+pub fn I32Buf::copy_from(Self, Self, count? : Int32) -> Unit
+pub fn I32Buf::fill(Self, Int32) -> Unit
+pub fn I32Buf::from_array(FixedArray[Int32]) -> Self
+pub fn I32Buf::from_bytes(BytesView) -> Self
+pub fn I32Buf::length(Self) -> Int32
+pub fn I32Buf::load_u32x4(Self, Int32) -> U32x4
+pub fn I32Buf::load_x4(Self, Int32) -> I32x4
+pub fn I32Buf::load_x8(Self, Int32) -> I32x8
+pub fn I32Buf::make(Int32, Int32) -> Self
+#alias("_[_]=_")
+pub fn I32Buf::set(Self, Int32, Int32) -> Unit
+pub fn I32Buf::store_u32x4(Self, Int32, U32x4) -> Unit
+pub fn I32Buf::store_x4(Self, Int32, I32x4) -> Unit
+pub fn I32Buf::store_x8(Self, Int32, I32x8) -> Unit
+pub fn I32Buf::to_array(Self) -> FixedArray[Int32]
+pub fn I32Buf::unsafe_load_u32x4(Self, Int32) -> U32x4
+pub fn I32Buf::unsafe_load_x4(Self, Int32) -> I32x4
+pub fn I32Buf::unsafe_load_x8(Self, Int32) -> I32x8
+pub fn I32Buf::unsafe_store_u32x4(Self, Int32, U32x4) -> Unit
+pub fn I32Buf::unsafe_store_x4(Self, Int32, I32x4) -> Unit
+pub fn I32Buf::unsafe_store_x8(Self, Int32, I32x8) -> Unit
+
+type I32x4
+pub fn I32x4::abs(Self) -> Self
+pub fn I32x4::abs_diff(Self, Self) -> U32x4
+pub fn I32x4::andnot(Self, Self) -> Self
+pub fn I32x4::combine_lo_pairs(Self, Self) -> Self
+pub fn I32x4::eq(Self, Self) -> Mask32x4
+pub fn I32x4::extmul_hi_i64(Self, Self) -> I64x2
+pub fn I32x4::extmul_lo_i64(Self, Self) -> I64x2
+pub fn I32x4::from_v128(V128) -> Self
+pub fn I32x4::ge(Self, Self) -> Mask32x4
+pub fn I32x4::gt(Self, Self) -> Mask32x4
+pub fn I32x4::hmax(Self) -> Int32
+pub fn I32x4::hmin(Self) -> Int32
+pub fn I32x4::hsum(Self) -> Int32
+pub fn I32x4::lane(Self, Int32) -> Int32
+pub fn I32x4::le(Self, Self) -> Mask32x4
+pub fn I32x4::lnot(Self) -> Self
+pub fn I32x4::load_array(FixedArray[Int32], Int32) -> Self
+pub fn I32x4::load_bytes(FixedArray[Byte], Int32) -> Self
+pub fn I32x4::load_bytes_view(BytesView, Int32) -> Self
+pub fn I32x4::lt(Self, Self) -> Mask32x4
+pub fn I32x4::masked_add(Self, Mask32x4, Self) -> Self
+pub fn I32x4::masked_mul(Self, Mask32x4, Self) -> Self
+pub fn I32x4::masked_replace(Self, Mask32x4, Self) -> Self
+pub fn I32x4::masked_sub(Self, Mask32x4, Self) -> Self
+pub fn I32x4::max(Self, Self) -> Self
+pub fn I32x4::min(Self, Self) -> Self
+pub fn I32x4::narrow_i16(Self, Self) -> I16x8
+pub fn I32x4::narrow_u16(Self, Self) -> U16x8
+pub fn I32x4::ne(Self, Self) -> Mask32x4
+pub fn I32x4::new(Int32, Int32, Int32, Int32) -> Self
+pub fn I32x4::replace_lane(Self, Int32, Int32) -> Self
+pub fn I32x4::rotl(Self, Int32) -> Self
+pub fn I32x4::rotr(Self, Int32) -> Self
+pub fn I32x4::shl(Self, Int32) -> Self
+pub fn I32x4::shr(Self, Int32) -> Self
+pub fn I32x4::splat(Int32) -> Self
+pub fn I32x4::store_array(Self, FixedArray[Int32], Int32) -> Unit
+pub fn I32x4::store_bytes(Self, FixedArray[Byte], Int32) -> Unit
+pub fn I32x4::to_f32(Self) -> F32x4
+pub fn I32x4::to_f64_hi(Self) -> F64x2
+pub fn I32x4::to_f64_lo(Self) -> F64x2
+pub fn I32x4::to_v128(Self) -> V128
+pub fn I32x4::unsafe_load_bytes(FixedArray[Byte], Int32) -> Self
+pub fn I32x4::unsafe_store_bytes(Self, FixedArray[Byte], Int32) -> Unit
+pub fn I32x4::widen_hi_i64(Self) -> I64x2
+pub fn I32x4::widen_lo_i64(Self) -> I64x2
+pub fn I32x4::zero() -> Self
+pub impl Add for I32x4
+pub impl BitAnd for I32x4
+pub impl BitOr for I32x4
+pub impl BitXOr for I32x4
+pub impl Eq for I32x4
+pub impl Mul for I32x4
+pub impl Neg for I32x4
+pub impl Shl for I32x4
+pub impl Shr for I32x4
+pub impl Sub for I32x4
+pub impl @debug.Debug for I32x4
+
+pub struct I32x8 {
+  lo : I32x4
+  hi : I32x4
+}
+pub fn I32x8::abs(Self) -> Self
+pub fn I32x8::andnot(Self, Self) -> Self
+pub fn I32x8::blend(Mask32x8, Self, Self) -> Self
+pub fn I32x8::eq(Self, Self) -> Mask32x8
+pub fn I32x8::from_halves(I32x4, I32x4) -> Self
+pub fn I32x8::ge(Self, Self) -> Mask32x8
+pub fn I32x8::gt(Self, Self) -> Mask32x8
+pub fn I32x8::hmax(Self) -> Int32
+pub fn I32x8::hmin(Self) -> Int32
+pub fn I32x8::hsum(Self) -> Int32
+pub fn I32x8::lane(Self, Int32) -> Int32
+pub fn I32x8::le(Self, Self) -> Mask32x8
+pub fn I32x8::lnot(Self) -> Self
+pub fn I32x8::load_bytes(FixedArray[Byte], Int32) -> Self
+pub fn I32x8::lt(Self, Self) -> Mask32x8
+pub fn I32x8::masked_add(Self, Mask32x8, Self) -> Self
+pub fn I32x8::masked_mul(Self, Mask32x8, Self) -> Self
+pub fn I32x8::masked_replace(Self, Mask32x8, Self) -> Self
+pub fn I32x8::masked_sub(Self, Mask32x8, Self) -> Self
+pub fn I32x8::max(Self, Self) -> Self
+pub fn I32x8::min(Self, Self) -> Self
+pub fn I32x8::ne(Self, Self) -> Mask32x8
+pub fn I32x8::shl(Self, Int32) -> Self
+pub fn I32x8::shr(Self, Int32) -> Self
+pub fn I32x8::splat(Int32) -> Self
+pub fn I32x8::store_bytes(Self, FixedArray[Byte], Int32) -> Unit
+pub fn I32x8::unsafe_load_bytes(FixedArray[Byte], Int32) -> Self
+pub fn I32x8::unsafe_store_bytes(Self, FixedArray[Byte], Int32) -> Unit
+pub fn I32x8::zero() -> Self
+pub impl Add for I32x8
+pub impl BitAnd for I32x8
+pub impl BitOr for I32x8
+pub impl BitXOr for I32x8
+pub impl Eq for I32x8
+pub impl Mul for I32x8
+pub impl Neg for I32x8
+pub impl Shl for I32x8
+pub impl Shr for I32x8
+pub impl Sub for I32x8
+pub impl @debug.Debug for I32x8
+
+type I64Buf
+#alias("_[_]")
+pub fn I64Buf::at(Self, Int32) -> Int64
+pub fn I64Buf::fill(Self, Int64) -> Unit
+pub fn I64Buf::from_array(FixedArray[Int64]) -> Self
+pub fn I64Buf::length(Self) -> Int32
+pub fn I64Buf::load_x2(Self, Int32) -> I64x2
+pub fn I64Buf::load_x4(Self, Int32) -> I64x4
+pub fn I64Buf::make(Int32, Int64) -> Self
+#alias("_[_]=_")
+pub fn I64Buf::set(Self, Int32, Int64) -> Unit
+
+type I64x2
+pub fn I64x2::abs(Self) -> Self
+pub fn I64x2::andnot(Self, Self) -> Self
+pub fn I64x2::eq(Self, Self) -> Mask64x2
+pub fn I64x2::from_v128(V128) -> Self
+pub fn I64x2::ge(Self, Self) -> Mask64x2
+pub fn I64x2::gt(Self, Self) -> Mask64x2
+pub fn I64x2::hmax(Self) -> Int64
+pub fn I64x2::hmin(Self) -> Int64
+pub fn I64x2::hsum(Self) -> Int64
+pub fn I64x2::lane(Self, Int32) -> Int64
+pub fn I64x2::le(Self, Self) -> Mask64x2
+pub fn I64x2::lnot(Self) -> Self
+pub fn I64x2::load_bytes(FixedArray[Byte], Int32) -> Self
+pub fn I64x2::load_bytes_view(BytesView, Int32) -> Self
+pub fn I64x2::lt(Self, Self) -> Mask64x2
+pub fn I64x2::masked_add(Self, Mask64x2, Self) -> Self
+pub fn I64x2::masked_mul(Self, Mask64x2, Self) -> Self
+pub fn I64x2::masked_replace(Self, Mask64x2, Self) -> Self
+pub fn I64x2::masked_sub(Self, Mask64x2, Self) -> Self
+pub fn I64x2::max(Self, Self) -> Self
+pub fn I64x2::min(Self, Self) -> Self
+pub fn I64x2::ne(Self, Self) -> Mask64x2
+pub fn I64x2::new(Int64, Int64) -> Self
+pub fn I64x2::replace_lane(Self, Int32, Int64) -> Self
+pub fn I64x2::rotl(Self, Int32) -> Self
+pub fn I64x2::rotr(Self, Int32) -> Self
+pub fn I64x2::shl(Self, Int32) -> Self
+pub fn I64x2::shr(Self, Int32) -> Self
+pub fn I64x2::splat(Int64) -> Self
+pub fn I64x2::store_bytes(Self, FixedArray[Byte], Int32) -> Unit
+pub fn I64x2::to_v128(Self) -> V128
+pub fn I64x2::unsafe_load_bytes(FixedArray[Byte], Int32) -> Self
+pub fn I64x2::unsafe_store_bytes(Self, FixedArray[Byte], Int32) -> Unit
+pub fn I64x2::zero() -> Self
+pub impl Add for I64x2
+pub impl BitAnd for I64x2
+pub impl BitOr for I64x2
+pub impl BitXOr for I64x2
+pub impl Eq for I64x2
+pub impl Mul for I64x2
+pub impl Neg for I64x2
+pub impl Shl for I64x2
+pub impl Shr for I64x2
+pub impl Sub for I64x2
+pub impl @debug.Debug for I64x2
+
+pub struct I64x4 {
+  lo : I64x2
+  hi : I64x2
+}
+pub fn I64x4::blend(Mask64x4, Self, Self) -> Self
+pub fn I64x4::eq(Self, Self) -> Mask64x4
+pub fn I64x4::from_halves(I64x2, I64x2) -> Self
+pub fn I64x4::hsum(Self) -> Int64
+pub fn I64x4::lane(Self, Int32) -> Int64
+pub fn I64x4::load_bytes(FixedArray[Byte], Int32) -> Self
+pub fn I64x4::lt(Self, Self) -> Mask64x4
+pub fn I64x4::masked_add(Self, Mask64x4, Self) -> Self
+pub fn I64x4::masked_mul(Self, Mask64x4, Self) -> Self
+pub fn I64x4::masked_replace(Self, Mask64x4, Self) -> Self
+pub fn I64x4::masked_sub(Self, Mask64x4, Self) -> Self
+pub fn I64x4::max(Self, Self) -> Self
+pub fn I64x4::min(Self, Self) -> Self
+pub fn I64x4::splat(Int64) -> Self
+pub fn I64x4::store_bytes(Self, FixedArray[Byte], Int32) -> Unit
+pub fn I64x4::zero() -> Self
+pub impl Add for I64x4
+pub impl BitAnd for I64x4
+pub impl BitOr for I64x4
+pub impl BitXOr for I64x4
+pub impl Eq for I64x4
+pub impl Mul for I64x4
+pub impl Sub for I64x4
+pub impl @debug.Debug for I64x4
+
+type I8x16
+pub fn I8x16::abs(Self) -> Self
+pub fn I8x16::abs_diff(Self, Self) -> U8x16
+pub fn I8x16::add_sat(Self, Self) -> Self
+pub fn I8x16::andnot(Self, Self) -> Self
+pub fn I8x16::eq(Self, Self) -> Mask8x16
+pub fn I8x16::extadd_pairwise_i16(Self) -> I16x8
+pub fn I8x16::extmul_hi_i16(Self, Self) -> I16x8
+pub fn I8x16::extmul_lo_i16(Self, Self) -> I16x8
+pub fn I8x16::from_v128(V128) -> Self
+pub fn I8x16::ge(Self, Self) -> Mask8x16
+pub fn I8x16::gt(Self, Self) -> Mask8x16
+pub fn I8x16::hmax(Self) -> Int32
+pub fn I8x16::hmin(Self) -> Int32
+pub fn I8x16::lane(Self, Int32) -> Int32
+pub fn I8x16::le(Self, Self) -> Mask8x16
+pub fn I8x16::lnot(Self) -> Self
+pub fn I8x16::load_bytes(FixedArray[Byte], Int32) -> Self
+pub fn I8x16::load_bytes_view(BytesView, Int32) -> Self
+pub fn I8x16::load_from_bytes(Bytes, Int32) -> Self
+pub fn I8x16::lt(Self, Self) -> Mask8x16
+pub fn I8x16::masked_add(Self, Mask8x16, Self) -> Self
+pub fn I8x16::masked_replace(Self, Mask8x16, Self) -> Self
+pub fn I8x16::masked_sub(Self, Mask8x16, Self) -> Self
+pub fn I8x16::max(Self, Self) -> Self
+pub fn I8x16::min(Self, Self) -> Self
+pub fn I8x16::ne(Self, Self) -> Mask8x16
+pub fn I8x16::new(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Self
+pub fn I8x16::replace_lane(Self, Int32, Int32) -> Self
+pub fn I8x16::shl(Self, Int32) -> Self
+pub fn I8x16::shr(Self, Int32) -> Self
+pub fn I8x16::splat(Int32) -> Self
+pub fn I8x16::store_bytes(Self, FixedArray[Byte], Int32) -> Unit
+pub fn I8x16::sub_sat(Self, Self) -> Self
+pub fn I8x16::swizzle(Self, U8x16) -> Self
+pub fn I8x16::to_v128(Self) -> V128
+pub fn I8x16::unsafe_load_bytes(FixedArray[Byte], Int32) -> Self
+pub fn I8x16::unsafe_store_bytes(Self, FixedArray[Byte], Int32) -> Unit
+pub fn I8x16::widen_hi_i16(Self) -> I16x8
+pub fn I8x16::widen_lo_i16(Self) -> I16x8
+pub fn I8x16::zero() -> Self
+pub impl Add for I8x16
+pub impl BitAnd for I8x16
+pub impl BitOr for I8x16
+pub impl BitXOr for I8x16
+pub impl Eq for I8x16
+pub impl Neg for I8x16
+pub impl Shl for I8x16
+pub impl Shr for I8x16
+pub impl Sub for I8x16
+pub impl @debug.Debug for I8x16
+
+pub struct I8x32 {
+  lo : I8x16
+  hi : I8x16
+}
+pub fn I8x32::abs(Self) -> Self
+pub fn I8x32::add_sat(Self, Self) -> Self
+pub fn I8x32::andnot(Self, Self) -> Self
+pub fn I8x32::blend(Mask8x32, Self, Self) -> Self
+pub fn I8x32::eq(Self, Self) -> Mask8x32
+pub fn I8x32::from_halves(I8x16, I8x16) -> Self
+pub fn I8x32::ge(Self, Self) -> Mask8x32
+pub fn I8x32::gt(Self, Self) -> Mask8x32
+pub fn I8x32::lane(Self, Int32) -> Int32
+pub fn I8x32::le(Self, Self) -> Mask8x32
+pub fn I8x32::lnot(Self) -> Self
+pub fn I8x32::load_bytes(FixedArray[Byte], Int32) -> Self
+pub fn I8x32::lt(Self, Self) -> Mask8x32
+pub fn I8x32::masked_add(Self, Mask8x32, Self) -> Self
+pub fn I8x32::masked_replace(Self, Mask8x32, Self) -> Self
+pub fn I8x32::masked_sub(Self, Mask8x32, Self) -> Self
+pub fn I8x32::max(Self, Self) -> Self
+pub fn I8x32::min(Self, Self) -> Self
+pub fn I8x32::ne(Self, Self) -> Mask8x32
+pub fn I8x32::splat(Int32) -> Self
+pub fn I8x32::store_bytes(Self, FixedArray[Byte], Int32) -> Unit
+pub fn I8x32::sub_sat(Self, Self) -> Self
+pub fn I8x32::zero() -> Self
+pub impl Add for I8x32
+pub impl BitAnd for I8x32
+pub impl BitOr for I8x32
+pub impl BitXOr for I8x32
+pub impl Eq for I8x32
+pub impl Neg for I8x32
+pub impl Sub for I8x32
+pub impl @debug.Debug for I8x32
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Level {
+  Scalar
+  WasmSimd128
+  Neon
+  Sse2
+  Sse42
+  Avx2
+}
+pub fn Level::detect() -> Self
+pub fn Level::is_hardware_simd(Self) -> Bool
+pub fn Level::vector_bytes(Self) -> Int32
+
+pub struct Mask16x16 {
+  lo : Mask16x8
+  hi : Mask16x8
+}
+pub fn Mask16x16::all(Self) -> Bool
+pub fn Mask16x16::all_false() -> Self
+pub fn Mask16x16::all_true() -> Self
+pub fn Mask16x16::andnot(Self, Self) -> Self
+pub fn Mask16x16::any(Self) -> Bool
+pub fn Mask16x16::bitmask(Self) -> UInt32
+pub fn Mask16x16::count_ones(Self) -> Int32
+pub fn Mask16x16::first_set(Self) -> Int32?
+pub fn Mask16x16::from_bitmask(UInt32) -> Self
+pub fn Mask16x16::from_halves(Mask16x8, Mask16x8) -> Self
+pub fn Mask16x16::lane(Self, Int32) -> Bool
+pub fn Mask16x16::lnot(Self) -> Self
+pub fn Mask16x16::none(Self) -> Bool
+pub fn Mask16x16::splat(Bool) -> Self
+pub impl BitAnd for Mask16x16
+pub impl BitOr for Mask16x16
+pub impl BitXOr for Mask16x16
+pub impl Eq for Mask16x16
+pub impl @debug.Debug for Mask16x16
+
+type Mask16x8
+pub fn Mask16x8::all(Self) -> Bool
+pub fn Mask16x8::all_false() -> Self
+pub fn Mask16x8::all_true() -> Self
+pub fn Mask16x8::andnot(Self, Self) -> Self
+pub fn Mask16x8::any(Self) -> Bool
+pub fn Mask16x8::bitmask(Self) -> UInt32
+pub fn Mask16x8::count_ones(Self) -> Int32
+pub fn Mask16x8::first_set(Self) -> Int32?
+pub fn Mask16x8::from_bitmask(UInt32) -> Self
+pub fn Mask16x8::from_v128(V128) -> Self
+pub fn Mask16x8::lane(Self, Int32) -> Bool
+pub fn Mask16x8::lnot(Self) -> Self
+pub fn Mask16x8::none(Self) -> Bool
+pub fn Mask16x8::replace_lane(Self, Int32, Bool) -> Self
+pub fn Mask16x8::select_i16(Self, I16x8, I16x8) -> I16x8
+pub fn Mask16x8::select_u16(Self, U16x8, U16x8) -> U16x8
+pub fn Mask16x8::splat(Bool) -> Self
+pub fn Mask16x8::to_v128(Self) -> V128
+pub impl BitAnd for Mask16x8
+pub impl BitOr for Mask16x8
+pub impl BitXOr for Mask16x8
+pub impl Eq for Mask16x8
+pub impl @debug.Debug for Mask16x8
+
+type Mask32x4
+pub fn Mask32x4::all(Self) -> Bool
+pub fn Mask32x4::all_false() -> Self
+pub fn Mask32x4::all_true() -> Self
+pub fn Mask32x4::andnot(Self, Self) -> Self
+pub fn Mask32x4::any(Self) -> Bool
+pub fn Mask32x4::bitmask(Self) -> UInt32
+pub fn Mask32x4::count_ones(Self) -> Int32
+pub fn Mask32x4::first_set(Self) -> Int32?
+pub fn Mask32x4::from_bitmask(UInt32) -> Self
+pub fn Mask32x4::from_v128(V128) -> Self
+pub fn Mask32x4::lane(Self, Int32) -> Bool
+pub fn Mask32x4::lnot(Self) -> Self
+pub fn Mask32x4::none(Self) -> Bool
+pub fn Mask32x4::replace_lane(Self, Int32, Bool) -> Self
+pub fn Mask32x4::select_f32(Self, F32x4, F32x4) -> F32x4
+pub fn Mask32x4::select_i32(Self, I32x4, I32x4) -> I32x4
+pub fn Mask32x4::select_u32(Self, U32x4, U32x4) -> U32x4
+pub fn Mask32x4::splat(Bool) -> Self
+pub fn Mask32x4::to_v128(Self) -> V128
+pub impl BitAnd for Mask32x4
+pub impl BitOr for Mask32x4
+pub impl BitXOr for Mask32x4
+pub impl Eq for Mask32x4
+pub impl @debug.Debug for Mask32x4
+
+pub struct Mask32x8 {
+  lo : Mask32x4
+  hi : Mask32x4
+}
+pub fn Mask32x8::all(Self) -> Bool
+pub fn Mask32x8::all_false() -> Self
+pub fn Mask32x8::all_true() -> Self
+pub fn Mask32x8::andnot(Self, Self) -> Self
+pub fn Mask32x8::any(Self) -> Bool
+pub fn Mask32x8::bitmask(Self) -> UInt32
+pub fn Mask32x8::count_ones(Self) -> Int32
+pub fn Mask32x8::first_set(Self) -> Int32?
+pub fn Mask32x8::from_bitmask(UInt32) -> Self
+pub fn Mask32x8::from_halves(Mask32x4, Mask32x4) -> Self
+pub fn Mask32x8::lane(Self, Int32) -> Bool
+pub fn Mask32x8::lnot(Self) -> Self
+pub fn Mask32x8::none(Self) -> Bool
+pub fn Mask32x8::select_f32(Self, F32x8, F32x8) -> F32x8
+pub fn Mask32x8::select_i32(Self, I32x8, I32x8) -> I32x8
+pub fn Mask32x8::splat(Bool) -> Self
+pub impl BitAnd for Mask32x8
+pub impl BitOr for Mask32x8
+pub impl BitXOr for Mask32x8
+pub impl Eq for Mask32x8
+pub impl @debug.Debug for Mask32x8
+
+type Mask64x2
+pub fn Mask64x2::all(Self) -> Bool
+pub fn Mask64x2::all_false() -> Self
+pub fn Mask64x2::all_true() -> Self
+pub fn Mask64x2::andnot(Self, Self) -> Self
+pub fn Mask64x2::any(Self) -> Bool
+pub fn Mask64x2::bitmask(Self) -> UInt32
+pub fn Mask64x2::count_ones(Self) -> Int32
+pub fn Mask64x2::first_set(Self) -> Int32?
+pub fn Mask64x2::from_bitmask(UInt32) -> Self
+pub fn Mask64x2::from_v128(V128) -> Self
+pub fn Mask64x2::lane(Self, Int32) -> Bool
+pub fn Mask64x2::lnot(Self) -> Self
+pub fn Mask64x2::none(Self) -> Bool
+pub fn Mask64x2::replace_lane(Self, Int32, Bool) -> Self
+pub fn Mask64x2::select_f64(Self, F64x2, F64x2) -> F64x2
+pub fn Mask64x2::select_i64(Self, I64x2, I64x2) -> I64x2
+pub fn Mask64x2::select_u64(Self, U64x2, U64x2) -> U64x2
+pub fn Mask64x2::splat(Bool) -> Self
+pub fn Mask64x2::to_v128(Self) -> V128
+pub impl BitAnd for Mask64x2
+pub impl BitOr for Mask64x2
+pub impl BitXOr for Mask64x2
+pub impl Eq for Mask64x2
+pub impl @debug.Debug for Mask64x2
+
+pub struct Mask64x4 {
+  lo : Mask64x2
+  hi : Mask64x2
+}
+pub fn Mask64x4::all(Self) -> Bool
+pub fn Mask64x4::all_false() -> Self
+pub fn Mask64x4::all_true() -> Self
+pub fn Mask64x4::andnot(Self, Self) -> Self
+pub fn Mask64x4::any(Self) -> Bool
+pub fn Mask64x4::bitmask(Self) -> UInt32
+pub fn Mask64x4::count_ones(Self) -> Int32
+pub fn Mask64x4::first_set(Self) -> Int32?
+pub fn Mask64x4::from_bitmask(UInt32) -> Self
+pub fn Mask64x4::from_halves(Mask64x2, Mask64x2) -> Self
+pub fn Mask64x4::lane(Self, Int32) -> Bool
+pub fn Mask64x4::lnot(Self) -> Self
+pub fn Mask64x4::none(Self) -> Bool
+pub fn Mask64x4::splat(Bool) -> Self
+pub impl BitAnd for Mask64x4
+pub impl BitOr for Mask64x4
+pub impl BitXOr for Mask64x4
+pub impl Eq for Mask64x4
+pub impl @debug.Debug for Mask64x4
+
+type Mask8x16
+pub fn Mask8x16::all(Self) -> Bool
+pub fn Mask8x16::all_false() -> Self
+pub fn Mask8x16::all_true() -> Self
+pub fn Mask8x16::andnot(Self, Self) -> Self
+pub fn Mask8x16::any(Self) -> Bool
+pub fn Mask8x16::bitmask(Self) -> UInt32
+pub fn Mask8x16::count_ones(Self) -> Int32
+pub fn Mask8x16::first_set(Self) -> Int32?
+pub fn Mask8x16::from_bitmask(UInt32) -> Self
+pub fn Mask8x16::from_v128(V128) -> Self
+pub fn Mask8x16::lane(Self, Int32) -> Bool
+pub fn Mask8x16::lnot(Self) -> Self
+pub fn Mask8x16::none(Self) -> Bool
+pub fn Mask8x16::replace_lane(Self, Int32, Bool) -> Self
+pub fn Mask8x16::select_i8(Self, I8x16, I8x16) -> I8x16
+pub fn Mask8x16::select_u8(Self, U8x16, U8x16) -> U8x16
+pub fn Mask8x16::splat(Bool) -> Self
+pub fn Mask8x16::to_v128(Self) -> V128
+pub impl BitAnd for Mask8x16
+pub impl BitOr for Mask8x16
+pub impl BitXOr for Mask8x16
+pub impl Eq for Mask8x16
+pub impl @debug.Debug for Mask8x16
+
+pub struct Mask8x32 {
+  lo : Mask8x16
+  hi : Mask8x16
+}
+pub fn Mask8x32::all(Self) -> Bool
+pub fn Mask8x32::all_false() -> Self
+pub fn Mask8x32::all_true() -> Self
+pub fn Mask8x32::andnot(Self, Self) -> Self
+pub fn Mask8x32::any(Self) -> Bool
+pub fn Mask8x32::bitmask(Self) -> UInt32
+pub fn Mask8x32::count_ones(Self) -> Int32
+pub fn Mask8x32::first_set(Self) -> Int32?
+pub fn Mask8x32::from_bitmask(UInt32) -> Self
+pub fn Mask8x32::from_halves(Mask8x16, Mask8x16) -> Self
+pub fn Mask8x32::lane(Self, Int32) -> Bool
+pub fn Mask8x32::lnot(Self) -> Self
+pub fn Mask8x32::none(Self) -> Bool
+pub fn Mask8x32::select_u8(Self, U8x32, U8x32) -> U8x32
+pub fn Mask8x32::splat(Bool) -> Self
+pub impl BitAnd for Mask8x32
+pub impl BitOr for Mask8x32
+pub impl BitXOr for Mask8x32
+pub impl Eq for Mask8x32
+pub impl @debug.Debug for Mask8x32
+
+type NibbleLut
+pub fn NibbleLut::from_bytes(BytesView) -> Self
+
+type U16Buf
+#alias("_[_]")
+pub fn U16Buf::at(Self, Int32) -> UInt16
+pub fn U16Buf::fill(Self, UInt16) -> Unit
+pub fn U16Buf::length(Self) -> Int32
+pub fn U16Buf::load_x8(Self, Int32) -> U16x8
+pub fn U16Buf::make(Int32, UInt16) -> Self
+#alias("_[_]=_")
+pub fn U16Buf::set(Self, Int32, UInt16) -> Unit
+
+pub struct U16x16 {
+  lo : U16x8
+  hi : U16x8
+}
+pub fn U16x16::add_sat(Self, Self) -> Self
+pub fn U16x16::blend(Mask16x16, Self, Self) -> Self
+pub fn U16x16::eq(Self, Self) -> Mask16x16
+pub fn U16x16::from_halves(U16x8, U16x8) -> Self
+pub fn U16x16::gt(Self, Self) -> Mask16x16
+pub fn U16x16::hmax(Self) -> UInt16
+pub fn U16x16::hmin(Self) -> UInt16
+pub fn U16x16::hsum(Self) -> UInt16
+pub fn U16x16::lane(Self, Int32) -> UInt16
+pub fn U16x16::load_bytes(FixedArray[Byte], Int32) -> Self
+pub fn U16x16::lt(Self, Self) -> Mask16x16
+pub fn U16x16::masked_add(Self, Mask16x16, Self) -> Self
+pub fn U16x16::masked_mul(Self, Mask16x16, Self) -> Self
+pub fn U16x16::masked_replace(Self, Mask16x16, Self) -> Self
+pub fn U16x16::masked_sub(Self, Mask16x16, Self) -> Self
+pub fn U16x16::max(Self, Self) -> Self
+pub fn U16x16::min(Self, Self) -> Self
+pub fn U16x16::splat(UInt16) -> Self
+pub fn U16x16::store_bytes(Self, FixedArray[Byte], Int32) -> Unit
+pub fn U16x16::sub_sat(Self, Self) -> Self
+pub fn U16x16::zero() -> Self
+pub impl Add for U16x16
+pub impl BitAnd for U16x16
+pub impl BitOr for U16x16
+pub impl BitXOr for U16x16
+pub impl Eq for U16x16
+pub impl Mul for U16x16
+pub impl Sub for U16x16
+pub impl @debug.Debug for U16x16
+
+type U16x8
+pub fn U16x8::abs_diff(Self, Self) -> Self
+pub fn U16x8::add_sat(Self, Self) -> Self
+pub fn U16x8::andnot(Self, Self) -> Self
+pub fn U16x8::avgr(Self, Self) -> Self
+pub fn U16x8::eq(Self, Self) -> Mask16x8
+pub fn U16x8::extadd_pairwise_u32(Self) -> U32x4
+pub fn U16x8::extmul_hi_u32(Self, Self) -> U32x4
+pub fn U16x8::extmul_lo_u32(Self, Self) -> U32x4
+pub fn U16x8::from_v128(V128) -> Self
+pub fn U16x8::ge(Self, Self) -> Mask16x8
+pub fn U16x8::gt(Self, Self) -> Mask16x8
+pub fn U16x8::hmax(Self) -> UInt16
+pub fn U16x8::hmin(Self) -> UInt16
+pub fn U16x8::hsum(Self) -> UInt16
+pub fn U16x8::lane(Self, Int32) -> UInt16
+pub fn U16x8::le(Self, Self) -> Mask16x8
+pub fn U16x8::lnot(Self) -> Self
+pub fn U16x8::load_bytes(FixedArray[Byte], Int32) -> Self
+pub fn U16x8::load_bytes_view(BytesView, Int32) -> Self
+pub fn U16x8::lt(Self, Self) -> Mask16x8
+pub fn U16x8::masked_add(Self, Mask16x8, Self) -> Self
+pub fn U16x8::masked_mul(Self, Mask16x8, Self) -> Self
+pub fn U16x8::masked_replace(Self, Mask16x8, Self) -> Self
+pub fn U16x8::masked_sub(Self, Mask16x8, Self) -> Self
+pub fn U16x8::max(Self, Self) -> Self
+pub fn U16x8::min(Self, Self) -> Self
+pub fn U16x8::narrow_u8(Self, Self) -> U8x16
+pub fn U16x8::ne(Self, Self) -> Mask16x8
+pub fn U16x8::new(UInt16, UInt16, UInt16, UInt16, UInt16, UInt16, UInt16, UInt16) -> Self
+pub fn U16x8::replace_lane(Self, Int32, UInt16) -> Self
+pub fn U16x8::shl(Self, Int32) -> Self
+pub fn U16x8::shr(Self, Int32) -> Self
+pub fn U16x8::splat(UInt16) -> Self
+pub fn U16x8::store_bytes(Self, FixedArray[Byte], Int32) -> Unit
+pub fn U16x8::sub_sat(Self, Self) -> Self
+pub fn U16x8::to_v128(Self) -> V128
+pub fn U16x8::unsafe_load_bytes(FixedArray[Byte], Int32) -> Self
+pub fn U16x8::unsafe_store_bytes(Self, FixedArray[Byte], Int32) -> Unit
+pub fn U16x8::widen_hi_u32(Self) -> U32x4
+pub fn U16x8::widen_lo_u32(Self) -> U32x4
+pub fn U16x8::zero() -> Self
+pub impl Add for U16x8
+pub impl BitAnd for U16x8
+pub impl BitOr for U16x8
+pub impl BitXOr for U16x8
+pub impl Eq for U16x8
+pub impl Mul for U16x8
+pub impl Shl for U16x8
+pub impl Shr for U16x8
+pub impl Sub for U16x8
+pub impl @debug.Debug for U16x8
+
+type U32Buf
+pub fn U32Buf::as_bytes(Self) -> FixedArray[Byte]
+#alias("_[_]")
+pub fn U32Buf::at(Self, Int32) -> UInt32
+pub fn U32Buf::fill(Self, UInt32) -> Unit
+pub fn U32Buf::from_array(FixedArray[UInt32]) -> Self
+pub fn U32Buf::length(Self) -> Int32
+pub fn U32Buf::load_x4(Self, Int32) -> U32x4
+pub fn U32Buf::load_x8(Self, Int32) -> U32x8
+pub fn U32Buf::make(Int32, UInt32) -> Self
+#alias("_[_]=_")
+pub fn U32Buf::set(Self, Int32, UInt32) -> Unit
+pub fn U32Buf::store_x4(Self, Int32, U32x4) -> Unit
+pub fn U32Buf::store_x8(Self, Int32, U32x8) -> Unit
+pub fn U32Buf::to_array(Self) -> FixedArray[UInt32]
+
+type U32x4
+pub fn U32x4::abs_diff(Self, Self) -> Self
+pub fn U32x4::andnot(Self, Self) -> Self
+pub fn U32x4::combine_lo_pairs(Self, Self) -> Self
+pub fn U32x4::eq(Self, Self) -> Mask32x4
+pub fn U32x4::extmul_hi_u64(Self, Self) -> U64x2
+pub fn U32x4::extmul_lo_u64(Self, Self) -> U64x2
+pub fn U32x4::from_v128(V128) -> Self
+pub fn U32x4::ge(Self, Self) -> Mask32x4
+pub fn U32x4::gt(Self, Self) -> Mask32x4
+pub fn U32x4::hmax(Self) -> UInt32
+pub fn U32x4::hmin(Self) -> UInt32
+pub fn U32x4::hsum(Self) -> UInt32
+pub fn U32x4::lane(Self, Int32) -> UInt32
+pub fn U32x4::le(Self, Self) -> Mask32x4
+pub fn U32x4::lnot(Self) -> Self
+pub fn U32x4::load_array(FixedArray[UInt32], Int32) -> Self
+pub fn U32x4::load_bytes(FixedArray[Byte], Int32) -> Self
+pub fn U32x4::load_bytes_view(BytesView, Int32) -> Self
+pub fn U32x4::lt(Self, Self) -> Mask32x4
+pub fn U32x4::masked_add(Self, Mask32x4, Self) -> Self
+pub fn U32x4::masked_mul(Self, Mask32x4, Self) -> Self
+pub fn U32x4::masked_replace(Self, Mask32x4, Self) -> Self
+pub fn U32x4::masked_sub(Self, Mask32x4, Self) -> Self
+pub fn U32x4::max(Self, Self) -> Self
+pub fn U32x4::min(Self, Self) -> Self
+pub fn U32x4::narrow_u16(Self, Self) -> U16x8
+pub fn U32x4::ne(Self, Self) -> Mask32x4
+pub fn U32x4::new(UInt32, UInt32, UInt32, UInt32) -> Self
+pub fn U32x4::replace_lane(Self, Int32, UInt32) -> Self
+pub fn U32x4::rotl(Self, Int32) -> Self
+pub fn U32x4::rotr(Self, Int32) -> Self
+pub fn U32x4::shl(Self, Int32) -> Self
+pub fn U32x4::shr(Self, Int32) -> Self
+pub fn U32x4::splat(UInt32) -> Self
+pub fn U32x4::store_array(Self, FixedArray[UInt32], Int32) -> Unit
+pub fn U32x4::store_bytes(Self, FixedArray[Byte], Int32) -> Unit
+pub fn U32x4::to_f32(Self) -> F32x4
+pub fn U32x4::to_f64_hi(Self) -> F64x2
+pub fn U32x4::to_f64_lo(Self) -> F64x2
+pub fn U32x4::to_v128(Self) -> V128
+pub fn U32x4::unsafe_load_bytes(FixedArray[Byte], Int32) -> Self
+pub fn U32x4::unsafe_store_bytes(Self, FixedArray[Byte], Int32) -> Unit
+pub fn U32x4::widen_hi_u64(Self) -> U64x2
+pub fn U32x4::widen_lo_u64(Self) -> U64x2
+pub fn U32x4::zero() -> Self
+pub impl Add for U32x4
+pub impl BitAnd for U32x4
+pub impl BitOr for U32x4
+pub impl BitXOr for U32x4
+pub impl Eq for U32x4
+pub impl Mul for U32x4
+pub impl Shl for U32x4
+pub impl Shr for U32x4
+pub impl Sub for U32x4
+pub impl @debug.Debug for U32x4
+
+pub struct U32x8 {
+  lo : U32x4
+  hi : U32x4
+}
+pub fn U32x8::blend(Mask32x8, Self, Self) -> Self
+pub fn U32x8::eq(Self, Self) -> Mask32x8
+pub fn U32x8::from_halves(U32x4, U32x4) -> Self
+pub fn U32x8::gt(Self, Self) -> Mask32x8
+pub fn U32x8::hmax(Self) -> UInt32
+pub fn U32x8::hmin(Self) -> UInt32
+pub fn U32x8::hsum(Self) -> UInt32
+pub fn U32x8::lane(Self, Int32) -> UInt32
+pub fn U32x8::load_bytes(FixedArray[Byte], Int32) -> Self
+pub fn U32x8::lt(Self, Self) -> Mask32x8
+pub fn U32x8::masked_add(Self, Mask32x8, Self) -> Self
+pub fn U32x8::masked_mul(Self, Mask32x8, Self) -> Self
+pub fn U32x8::masked_replace(Self, Mask32x8, Self) -> Self
+pub fn U32x8::masked_sub(Self, Mask32x8, Self) -> Self
+pub fn U32x8::max(Self, Self) -> Self
+pub fn U32x8::min(Self, Self) -> Self
+pub fn U32x8::shl(Self, Int32) -> Self
+pub fn U32x8::shr(Self, Int32) -> Self
+pub fn U32x8::splat(UInt32) -> Self
+pub fn U32x8::store_bytes(Self, FixedArray[Byte], Int32) -> Unit
+pub fn U32x8::zero() -> Self
+pub impl Add for U32x8
+pub impl BitAnd for U32x8
+pub impl BitOr for U32x8
+pub impl BitXOr for U32x8
+pub impl Eq for U32x8
+pub impl Mul for U32x8
+pub impl Sub for U32x8
+pub impl @debug.Debug for U32x8
+
+type U64Buf
+#alias("_[_]")
+pub fn U64Buf::at(Self, Int32) -> UInt64
+pub fn U64Buf::fill(Self, UInt64) -> Unit
+pub fn U64Buf::length(Self) -> Int32
+pub fn U64Buf::load_x4(Self, Int32) -> U64x4
+pub fn U64Buf::make(Int32, UInt64) -> Self
+#alias("_[_]=_")
+pub fn U64Buf::set(Self, Int32, UInt64) -> Unit
+
+type U64x2
+pub fn U64x2::andnot(Self, Self) -> Self
+pub fn U64x2::eq(Self, Self) -> Mask64x2
+pub fn U64x2::from_v128(V128) -> Self
+pub fn U64x2::ge(Self, Self) -> Mask64x2
+pub fn U64x2::gt(Self, Self) -> Mask64x2
+pub fn U64x2::hmax(Self) -> UInt64
+pub fn U64x2::hmin(Self) -> UInt64
+pub fn U64x2::hsum(Self) -> UInt64
+pub fn U64x2::lane(Self, Int32) -> UInt64
+pub fn U64x2::le(Self, Self) -> Mask64x2
+pub fn U64x2::lnot(Self) -> Self
+pub fn U64x2::load_bytes(FixedArray[Byte], Int32) -> Self
+pub fn U64x2::load_bytes_view(BytesView, Int32) -> Self
+pub fn U64x2::lt(Self, Self) -> Mask64x2
+pub fn U64x2::masked_add(Self, Mask64x2, Self) -> Self
+pub fn U64x2::masked_mul(Self, Mask64x2, Self) -> Self
+pub fn U64x2::masked_replace(Self, Mask64x2, Self) -> Self
+pub fn U64x2::masked_sub(Self, Mask64x2, Self) -> Self
+pub fn U64x2::max(Self, Self) -> Self
+pub fn U64x2::min(Self, Self) -> Self
+pub fn U64x2::ne(Self, Self) -> Mask64x2
+pub fn U64x2::new(UInt64, UInt64) -> Self
+pub fn U64x2::replace_lane(Self, Int32, UInt64) -> Self
+pub fn U64x2::rotl(Self, Int32) -> Self
+pub fn U64x2::rotr(Self, Int32) -> Self
+pub fn U64x2::shl(Self, Int32) -> Self
+pub fn U64x2::shr(Self, Int32) -> Self
+pub fn U64x2::splat(UInt64) -> Self
+pub fn U64x2::store_bytes(Self, FixedArray[Byte], Int32) -> Unit
+pub fn U64x2::to_v128(Self) -> V128
+pub fn U64x2::unsafe_load_bytes(FixedArray[Byte], Int32) -> Self
+pub fn U64x2::unsafe_store_bytes(Self, FixedArray[Byte], Int32) -> Unit
+pub fn U64x2::zero() -> Self
+pub impl Add for U64x2
+pub impl BitAnd for U64x2
+pub impl BitOr for U64x2
+pub impl BitXOr for U64x2
+pub impl Eq for U64x2
+pub impl Mul for U64x2
+pub impl Shl for U64x2
+pub impl Shr for U64x2
+pub impl Sub for U64x2
+pub impl @debug.Debug for U64x2
+
+pub struct U64x4 {
+  lo : U64x2
+  hi : U64x2
+}
+pub fn U64x4::blend(Mask64x4, Self, Self) -> Self
+pub fn U64x4::eq(Self, Self) -> Mask64x4
+pub fn U64x4::from_halves(U64x2, U64x2) -> Self
+pub fn U64x4::hsum(Self) -> UInt64
+pub fn U64x4::lane(Self, Int32) -> UInt64
+pub fn U64x4::load_bytes(FixedArray[Byte], Int32) -> Self
+pub fn U64x4::lt(Self, Self) -> Mask64x4
+pub fn U64x4::masked_add(Self, Mask64x4, Self) -> Self
+pub fn U64x4::masked_mul(Self, Mask64x4, Self) -> Self
+pub fn U64x4::masked_replace(Self, Mask64x4, Self) -> Self
+pub fn U64x4::masked_sub(Self, Mask64x4, Self) -> Self
+pub fn U64x4::max(Self, Self) -> Self
+pub fn U64x4::min(Self, Self) -> Self
+pub fn U64x4::splat(UInt64) -> Self
+pub fn U64x4::store_bytes(Self, FixedArray[Byte], Int32) -> Unit
+pub fn U64x4::zero() -> Self
+pub impl Add for U64x4
+pub impl BitAnd for U64x4
+pub impl BitOr for U64x4
+pub impl BitXOr for U64x4
+pub impl Eq for U64x4
+pub impl Mul for U64x4
+pub impl Sub for U64x4
+pub impl @debug.Debug for U64x4
+
+type U8x16
+pub fn U8x16::abs_diff(Self, Self) -> Self
+pub fn U8x16::add_sat(Self, Self) -> Self
+pub fn U8x16::andnot(Self, Self) -> Self
+pub fn U8x16::avgr(Self, Self) -> Self
+pub fn U8x16::eq(Self, Self) -> Mask8x16
+pub fn U8x16::extadd_pairwise_u16(Self) -> U16x8
+pub fn U8x16::extmul_hi_u16(Self, Self) -> U16x8
+pub fn U8x16::extmul_lo_u16(Self, Self) -> U16x8
+pub fn U8x16::from_v128(V128) -> Self
+pub fn U8x16::ge(Self, Self) -> Mask8x16
+pub fn U8x16::gt(Self, Self) -> Mask8x16
+pub fn U8x16::hmax(Self) -> Byte
+pub fn U8x16::hmin(Self) -> Byte
+pub fn U8x16::lane(Self, Int32) -> Byte
+pub fn U8x16::le(Self, Self) -> Mask8x16
+pub fn U8x16::lnot(Self) -> Self
+pub fn U8x16::load(FixedArray[Byte], Int32) -> Self
+pub fn U8x16::load_bytes(FixedArray[Byte], Int32) -> Self
+pub fn U8x16::load_bytes_view(BytesView, Int32) -> Self
+pub fn U8x16::load_from_bytes(Bytes, Int32) -> Self
+pub fn U8x16::load_lo_u16(FixedArray[Byte], Int32) -> U16x8
+pub fn U8x16::lt(Self, Self) -> Mask8x16
+pub fn U8x16::masked_add(Self, Mask8x16, Self) -> Self
+pub fn U8x16::masked_replace(Self, Mask8x16, Self) -> Self
+pub fn U8x16::masked_sub(Self, Mask8x16, Self) -> Self
+pub fn U8x16::max(Self, Self) -> Self
+pub fn U8x16::min(Self, Self) -> Self
+pub fn U8x16::movemask(Self) -> UInt32
+pub fn U8x16::ne(Self, Self) -> Mask8x16
+pub fn U8x16::new(Byte, Byte, Byte, Byte, Byte, Byte, Byte, Byte, Byte, Byte, Byte, Byte, Byte, Byte, Byte, Byte) -> Self
+pub fn U8x16::popcnt(Self) -> Self
+pub fn U8x16::replace_lane(Self, Int32, Byte) -> Self
+pub fn U8x16::reverse(Self) -> Self
+pub fn U8x16::shl(Self, Int32) -> Self
+pub fn U8x16::shr(Self, Int32) -> Self
+pub fn U8x16::shuffle(Self, Self, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Self
+pub fn U8x16::splat(Byte) -> Self
+pub fn U8x16::splat_lane(Self, Int32) -> Self
+pub fn U8x16::store(Self, FixedArray[Byte], Int32) -> Unit
+pub fn U8x16::store_bytes(Self, FixedArray[Byte], Int32) -> Unit
+pub fn U8x16::sub_sat(Self, Self) -> Self
+pub fn U8x16::swizzle(Self, Self) -> Self
+pub fn U8x16::to_array(Self) -> FixedArray[Byte]
+pub fn U8x16::to_v128(Self) -> V128
+pub fn U8x16::unsafe_load(FixedArray[Byte], Int32) -> Self
+pub fn U8x16::unsafe_load_lo_u16(FixedArray[Byte], Int32) -> U16x8
+pub fn U8x16::unsafe_store(Self, FixedArray[Byte], Int32) -> Unit
+pub fn U8x16::unzip_even(Self, Self) -> Self
+pub fn U8x16::unzip_odd(Self, Self) -> Self
+pub fn U8x16::widen_hi_i16(Self) -> I16x8
+pub fn U8x16::widen_hi_u16(Self) -> U16x8
+pub fn U8x16::widen_lo_i16(Self) -> I16x8
+pub fn U8x16::widen_lo_u16(Self) -> U16x8
+pub fn U8x16::zero() -> Self
+pub fn U8x16::zip_hi(Self, Self) -> Self
+pub fn U8x16::zip_lo(Self, Self) -> Self
+pub impl Add for U8x16
+pub impl BitAnd for U8x16
+pub impl BitOr for U8x16
+pub impl BitXOr for U8x16
+pub impl Eq for U8x16
+pub impl Shl for U8x16
+pub impl Shr for U8x16
+pub impl Sub for U8x16
+pub impl @debug.Debug for U8x16
+
+pub struct U8x32 {
+  lo : U8x16
+  hi : U8x16
+}
+pub fn U8x32::add_sat(Self, Self) -> Self
+pub fn U8x32::andnot(Self, Self) -> Self
+pub fn U8x32::blend(Mask8x32, Self, Self) -> Self
+pub fn U8x32::eq(Self, Self) -> Mask8x32
+pub fn U8x32::from_halves(U8x16, U8x16) -> Self
+pub fn U8x32::ge(Self, Self) -> Mask8x32
+pub fn U8x32::gt(Self, Self) -> Mask8x32
+pub fn U8x32::lane(Self, Int32) -> Byte
+pub fn U8x32::le(Self, Self) -> Mask8x32
+pub fn U8x32::lnot(Self) -> Self
+pub fn U8x32::load(FixedArray[Byte], Int32) -> Self
+pub fn U8x32::load_bytes(FixedArray[Byte], Int32) -> Self
+pub fn U8x32::load_bytes_view(BytesView, Int32) -> Self
+pub fn U8x32::load_from_bytes(Bytes, Int32) -> Self
+pub fn U8x32::lt(Self, Self) -> Mask8x32
+pub fn U8x32::masked_add(Self, Mask8x32, Self) -> Self
+pub fn U8x32::masked_replace(Self, Mask8x32, Self) -> Self
+pub fn U8x32::masked_sub(Self, Mask8x32, Self) -> Self
+pub fn U8x32::max(Self, Self) -> Self
+pub fn U8x32::min(Self, Self) -> Self
+pub fn U8x32::movemask(Self) -> UInt32
+pub fn U8x32::ne(Self, Self) -> Mask8x32
+pub fn U8x32::shl(Self, Int32) -> Self
+pub fn U8x32::shr(Self, Int32) -> Self
+pub fn U8x32::splat(Byte) -> Self
+pub fn U8x32::store(Self, FixedArray[Byte], Int32) -> Unit
+pub fn U8x32::store_bytes(Self, FixedArray[Byte], Int32) -> Unit
+pub fn U8x32::sub_sat(Self, Self) -> Self
+pub fn U8x32::unsafe_load(FixedArray[Byte], Int32) -> Self
+pub fn U8x32::unsafe_store(Self, FixedArray[Byte], Int32) -> Unit
+pub fn U8x32::zero() -> Self
+pub impl Add for U8x32
+pub impl BitAnd for U8x32
+pub impl BitOr for U8x32
+pub impl BitXOr for U8x32
+pub impl Eq for U8x32
+pub impl Shl for U8x32
+pub impl Shr for U8x32
+pub impl Sub for U8x32
+pub impl @debug.Debug for U8x32
+
+// Type aliases
+
+// Traits
+pub(open) trait SimdLane {
+  fn simd_lane_bytes(Self) -> Int32
+  fn simd_lanes_128(Self) -> Int32
+}
+pub impl SimdLane for Byte
+pub impl SimdLane for Int32
+pub impl SimdLane for Int16
+pub impl SimdLane for Int64
+pub impl SimdLane for UInt32
+pub impl SimdLane for UInt16
+pub impl SimdLane for UInt64
+pub impl SimdLane for Float
+pub impl SimdLane for Double

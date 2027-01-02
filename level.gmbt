@@ -1,0 +1,65 @@
+///|
+/// Runtime SIMD capability level detected on the current target/CPU.
+#derive(Eq, Debug)
+pub(all) enum Level {
+  Scalar
+  WasmSimd128
+  Neon
+  Sse2
+  Sse42
+  Avx2
+}
+
+///|
+let cached_level : Level = detect_level_impl()
+
+///|
+#inline
+fn has_simd() -> Bool {
+  match cached_level {
+    Scalar => false
+    _ => true
+  }
+}
+
+///|
+#inline
+fn has_avx2() -> Bool {
+  cached_level is Avx2
+}
+
+///|
+/// Returns the highest SIMD capability detected for the running process (cached once at init).
+#inline
+pub fn Level::detect() -> Level {
+  cached_level
+}
+
+///|
+/// Returns `true` when hardware 128-bit or wider SIMD execution is expected.
+pub fn Level::is_hardware_simd(self : Level) -> Bool {
+  match self {
+    Scalar => false
+    _ => true
+  }
+}
+
+///|
+/// Returns the native hardware vector width in bytes (`0` for scalar fallback).
+#@simd_gen.simd_lane_impls
+pub fn Level::vector_bytes(self : Level) -> Int32 {
+  match self {
+    Scalar => 0
+    Avx2 => 32
+    WasmSimd128 | Neon | Sse2 | Sse42 => 16
+  }
+}
+
+///|
+/// Native scalar lane descriptor trait implemented for all 9 hardware SIMD
+/// scalar element types (`Byte`, `Int16`, `UInt16`, `Int32`, `UInt32`,
+/// `Int64`, `UInt64`, `Float`, `Double`).
+pub(open) trait SimdLane {
+  simd_lane_bytes(Self) -> Int32
+  simd_lanes_128(Self) -> Int32
+}

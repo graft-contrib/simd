@@ -1,0 +1,127 @@
+///|
+/// Strongly typed 8-lane signed 16-bit vector backed by `V128`.
+#@simd_gen.vec128(
+  lane="Int16",
+  lanes=8,
+  prefix="i16x8",
+  kind="s",
+  mask="Mask16x8",
+  bytes_view=true,
+  arith="add,sub,mul,neg",
+  bitwise=true,
+  shift=true,
+  ops="abs,add_sat,sub_sat,min,max,hmin,hmax,hsum",
+  masked="select_i16",
+)
+#valtype
+struct I16x8 {
+  raw : V128
+}
+
+///|
+/// Computes unsigned absolute difference `|self - other|` across 8 signed 16-bit lanes.
+pub fn I16x8::abs_diff(self : I16x8, other : I16x8) -> U16x8 {
+  { raw: @core_simd.i16x8_sub(self.max(other).raw, self.min(other).raw), }
+}
+
+///|
+/// Widening signed multiply of low 4 lanes `[0..3]` into `I32x4`.
+pub fn I16x8::extmul_lo_i32(self : I16x8, other : I16x8) -> I32x4 {
+  { raw: @core_simd.i32x4_extmul_low_i16x8_s(self.raw, other.raw), }
+}
+
+///|
+/// Widening signed multiply of high 4 lanes `[4..7]` into `I32x4`.
+pub fn I16x8::extmul_hi_i32(self : I16x8, other : I16x8) -> I32x4 {
+  { raw: @core_simd.i32x4_extmul_high_i16x8_s(self.raw, other.raw), }
+}
+
+///|
+/// Pairwise dot-product accumulation of 8 signed 16-bit lanes into 4 `Int32` lanes.
+pub fn I16x8::dot_i32(self : I16x8, other : I16x8) -> I32x4 {
+  { raw: @core_simd.i32x4_dot_i16x8_s(self.raw, other.raw), }
+}
+
+///|
+/// Sign-extends low 4 lanes `[0..3]` into `I32x4`.
+pub fn I16x8::widen_lo_i32(self : I16x8) -> I32x4 {
+  { raw: @core_simd.i32x4_extend_low_i16x8_s(self.raw), }
+}
+
+///|
+/// Sign-extends high 4 lanes `[4..7]` into `I32x4`.
+pub fn I16x8::widen_hi_i32(self : I16x8) -> I32x4 {
+  { raw: @core_simd.i32x4_extend_high_i16x8_s(self.raw), }
+}
+
+///|
+/// Saturating narrows `self` and `high` into unsigned `U8x16`.
+pub fn I16x8::narrow_u8(self : I16x8, high : I16x8) -> U8x16 {
+  { raw: @core_simd.i8x16_narrow_i16x8_u(self.raw, high.raw), }
+}
+
+///|
+/// Saturating narrows `self` and `high` into signed `I8x16`.
+pub fn I16x8::narrow_i8(self : I16x8, high : I16x8) -> I8x16 {
+  { raw: @core_simd.i8x16_narrow_i16x8_s(self.raw, high.raw), }
+}
+
+///|
+/// Strongly typed 8-lane unsigned 16-bit vector backed by `V128`.
+#@simd_gen.vec128(
+  lane="UInt16",
+  lanes=8,
+  prefix="i16x8",
+  kind="u",
+  mask="Mask16x8",
+  bytes_view=true,
+  arith="add,sub,mul",
+  bitwise=true,
+  shift=true,
+  ops="add_sat,sub_sat,min,max,avgr,abs_diff_u,hmin,hmax,hsum",
+  masked="select_u16",
+)
+#valtype
+struct U16x8 {
+  raw : V128
+}
+
+///|
+/// Widening unsigned multiply of low 4 lanes `[0..3]` into `U32x4`.
+pub fn U16x8::extmul_lo_u32(self : U16x8, other : U16x8) -> U32x4 {
+  { raw: @core_simd.i32x4_extmul_low_i16x8_u(self.raw, other.raw), }
+}
+
+///|
+/// Widening unsigned multiply of high 4 lanes `[4..7]` into `U32x4`.
+pub fn U16x8::extmul_hi_u32(self : U16x8, other : U16x8) -> U32x4 {
+  { raw: @core_simd.i32x4_extmul_high_i16x8_u(self.raw, other.raw), }
+}
+
+///|
+/// Zero-extends low 4 lanes `[0..3]` into `U32x4`.
+pub fn U16x8::widen_lo_u32(self : U16x8) -> U32x4 {
+  { raw: @core_simd.i32x4_extend_low_i16x8_u(self.raw), }
+}
+
+///|
+/// Zero-extends high 4 lanes `[4..7]` into `U32x4`.
+pub fn U16x8::widen_hi_u32(self : U16x8) -> U32x4 {
+  { raw: @core_simd.i32x4_extend_high_i16x8_u(self.raw), }
+}
+
+///|
+/// Narrows two unsigned 16-bit vectors into `U8x16` using true unsigned saturation
+/// (values `>= 255`, including `>= 32768`, saturate to `255`).
+pub fn U16x8::narrow_u8(self : U16x8, high : U16x8) -> U8x16 {
+  let max_u8 = U16x8::splat(255U.to_uint16())
+  let lo = self.min(max_u8)
+  let hi = high.min(max_u8)
+  { raw: @core_simd.i8x16_narrow_i16x8_u(lo.raw, hi.raw), }
+}
+
+///|
+/// Pairwise zero-extending addition of 8 unsigned 16-bit lanes into 4 `UInt32` lanes.
+pub fn U16x8::extadd_pairwise_u32(self : U16x8) -> U32x4 {
+  { raw: @core_simd.i32x4_extadd_pairwise_i16x8_u(self.raw), }
+}

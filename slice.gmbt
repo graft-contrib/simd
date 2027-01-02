@@ -1,0 +1,273 @@
+///|
+/// Fills every byte in `dst` with `value` using 32-byte unrolled SIMD stores plus tail.
+#@simd_gen.chunk_loops
+pub fn fill_u8(dst : FixedArray[Byte], value : Byte) -> Unit {
+  let n = dst.length()
+  let mut i = 0
+  if has_simd() {
+    let v = U8x16::splat(value)
+    while n - i >= 32 {
+      v.unsafe_store(dst, i)
+      v.unsafe_store(dst, i + 16)
+      i += 32
+    }
+    while n - i >= 16 {
+      v.unsafe_store(dst, i)
+      i += 16
+    }
+  }
+  while i < n {
+    dst[i] = value
+    i += 1
+  }
+}
+
+///|
+/// Computes `dst[i] ^= src[i]` over `min(dst.length(), src.length())` bytes.
+pub fn xor_u8_in_place(dst : FixedArray[Byte], src : FixedArray[Byte]) -> Unit {
+  let n = if dst.length() < src.length() { dst.length() } else { src.length() }
+  if has_avx2() && n >= 32 && avx2_try_xor_u8_in_place(dst, src, n) {
+    return
+  }
+  let mut i = 0
+  if has_simd() {
+    while n - i >= 32 {
+      let a0 = U8x16::unsafe_load(dst, i)
+      let a1 = U8x16::unsafe_load(dst, i + 16)
+      let b0 = U8x16::unsafe_load(src, i)
+      let b1 = U8x16::unsafe_load(src, i + 16)
+      (a0 ^ b0).unsafe_store(dst, i)
+      (a1 ^ b1).unsafe_store(dst, i + 16)
+      i += 32
+    }
+    while n - i >= 16 {
+      let a = U8x16::unsafe_load(dst, i)
+      let b = U8x16::unsafe_load(src, i)
+      (a ^ b).unsafe_store(dst, i)
+      i += 16
+    }
+  }
+  while i < n {
+    dst[i] = (dst[i].to_int() ^ src[i].to_int()).to_byte()
+    i += 1
+  }
+}
+
+///|
+/// Swaps red and blue channels for RGBA8 <-> BGRA8 pixel buffers (8 pixels per unrolled iter).
+/// Trailing bytes beyond a multiple of 4 are copied unchanged.
+pub fn swap_rb_rgba8(dst : FixedArray[Byte], src : FixedArray[Byte]) -> Unit {
+  let n = if dst.length() < src.length() { dst.length() } else { src.length() }
+  if has_avx2() && avx2_try_swap_rb_rgba8(dst, src, n) {
+    return
+  }
+  let idx = U8x16::new(
+    b'\x02',
+    b'\x01',
+    b'\x00',
+    b'\x03',
+    b'\x06',
+    b'\x05',
+    b'\x04',
+    b'\x07',
+    b'\x0A',
+    b'\x09',
+    b'\x08',
+    b'\x0B',
+    b'\x0E',
+    b'\x0D',
+    b'\x0C',
+    b'\x0F',
+  )
+  let mut i = 0
+  while i + 32 <= n {
+    let v0 = U8x16::unsafe_load(src, i).swizzle(idx)
+    let v1 = U8x16::unsafe_load(src, i + 16).swizzle(idx)
+    v0.unsafe_store(dst, i)
+    v1.unsafe_store(dst, i + 16)
+    i += 32
+  }
+  while i + 16 <= n {
+    U8x16::unsafe_load(src, i).swizzle(idx).unsafe_store(dst, i)
+    i += 16
+  }
+  while i + 4 <= n {
+    let r = src[i]
+    let g = src[i + 1]
+    let b = src[i + 2]
+    let a = src[i + 3]
+    dst[i] = b
+    dst[i + 1] = g
+    dst[i + 2] = r
+    dst[i + 3] = a
+    i += 4
+  }
+  while i < n {
+    dst[i] = src[i]
+    i += 1
+  }
+}
+
+///|
+/// Linearly blends `a` and `b` using an 8-bit blend factor `t_u8` (`0` -> `a`, `255` -> `b`):
+/// `dst[i] = (a[i] * (255 - t_u8) + b[i] * t_u8 + 128) >> 8`.
+pub fn lerp_u8(
+  dst : FixedArray[Byte],
+  a : FixedArray[Byte],
+  b : FixedArray[Byte],
+  t_u8 : Byte,
+) -> Unit {
+  let ab = if a.length() < b.length() { a.length() } else { b.length() }
+  let n = if dst.length() < ab { dst.length() } else { ab }
+  if has_avx2() && avx2_try_lerp_u8(dst, a, b, n, t_u8) {
+    return
+  }
+  let t = t_u8.to_int()
+  let inv = 255 - t
+  let vt = U16x8::splat(t.to_uint16())
+  let vinv = U16x8::splat(inv.to_uint16())
+  let vhalf = U16x8::splat(128U.to_uint16())
+  let mut i = 0
+  while i + 16 <= n {
+    let va = U8x16::unsafe_load(a, i)
+    let vb = U8x16::unsafe_load(b, i)
+    let lo = (va.widen_lo_u16() * vinv + vb.widen_lo_u16() * vt + vhalf).shr(8)
+    let hi = (va.widen_hi_u16() * vinv + vb.widen_hi_u16() * vt + vhalf).shr(8)
+    lo.narrow_u8(hi).unsafe_store(dst, i)
+    i += 16
+  }
+  while i < n {
+    let va = a[i].to_int()
+    let vb = b[i].to_int()
+    dst[i] = ((va * inv + vb * t + 128) >> 8).to_byte()
+    i += 1
+  }
+}
+
+///|
+/// Computes the dot product of `a` and `b` using unrolled `F32x8` FMA accumulation.
+pub fn dot_f32(a : FixedArray[Float], b : FixedArray[Float]) -> Float {
+  let n = if a.length() < b.length() { a.length() } else { b.length() }
+  let mut acc = F32x8::zero()
+  let mut i = 0
+  while i + 8 <= n {
+    let va = F32x8::load_array(a, i)
+    let vb = F32x8::load_array(b, i)
+    acc = va.mul_add(vb, acc)
+    i += 8
+  }
+  let mut sum = acc.hsum()
+  while i < n {
+    sum += a[i] * b[i]
+    i += 1
+  }
+  sum
+}
+
+///|
+/// Computes the dot product of packed `F64Buf` buffers using `F64x2` FMA
+/// (or AVX2+FMA whole-loop dispatch on x86_64).
+pub fn dot_f64_buf(a : F64Buf, b : F64Buf) -> Double {
+  let n = if a.length() < b.length() { a.length() } else { b.length() }
+  if n <= 0 {
+    return 0.0
+  }
+  if has_avx2() {
+    let out = Ref(0.0)
+    if avx2_try_dot_f64_bytes(a.as_bytes(), b.as_bytes(), n, out) {
+      return out.val
+    }
+  }
+  let mut acc = F64x2::zero()
+  let mut i = 0
+  while n - i >= 2 {
+    acc = a.unsafe_load_x2(i).mul_add(b.unsafe_load_x2(i), acc)
+    i += 2
+  }
+  let mut sum = acc.hsum()
+  while i < n {
+    sum += a[i] * b[i]
+    i += 1
+  }
+  sum
+}
+
+///|
+/// Computes the dot product of packed `F32Buf` buffers using single-instruction
+/// `F32x8` FMA loads (or AVX2 whole-loop dispatch on x86_64).
+pub fn dot_f32_buf(a : F32Buf, b : F32Buf) -> Float {
+  let n = if a.length() < b.length() { a.length() } else { b.length() }
+  if n <= 0 {
+    return 0.0F
+  }
+  if has_avx2() {
+    let out = Ref(0.0F)
+    if avx2_try_dot_f32_bytes(a.as_bytes(), b.as_bytes(), n, out) {
+      return out.val
+    }
+  }
+  let mut acc = F32x8::zero()
+  let mut i = 0
+  while i + 8 <= n {
+    let va = a.unsafe_load_x8(i)
+    let vb = b.unsafe_load_x8(i)
+    acc = va.mul_add(vb, acc)
+    i += 8
+  }
+  let mut sum = acc.hsum()
+  while i < n {
+    sum += a[i] * b[i]
+    i += 1
+  }
+  sum
+}
+
+///|
+/// Returns the first index `>= start` where `buf[i] == needle`, or `-1` if absent.
+pub fn find_byte(
+  buf : FixedArray[Byte],
+  needle : Byte,
+  start~ : Int32 = 0,
+) -> Int32 {
+  let n = buf.length()
+  let mut i = if start > 0 { start } else { 0 }
+  if i >= n {
+    return -1
+  }
+  if !has_simd() {
+    while i < n {
+      if buf[i] == needle {
+        return i
+      }
+      i += 1
+    }
+    return -1
+  }
+  let target = U8x16::splat(needle)
+  while n - i >= 32 {
+    let m0 = U8x16::unsafe_load(buf, i).eq(target)
+    let m1 = U8x16::unsafe_load(buf, i + 16).eq(target)
+    if (m0 | m1).any() {
+      let b0 = m0.bitmask()
+      if b0 != 0U {
+        return i + b0.ctz()
+      }
+      return i + 16 + m1.bitmask().ctz()
+    }
+    i += 32
+  }
+  while n - i >= 16 {
+    let bits = U8x16::unsafe_load(buf, i).eq(target).bitmask()
+    if bits != 0U {
+      return i + bits.ctz()
+    }
+    i += 16
+  }
+  while i < n {
+    if buf[i] == needle {
+      return i
+    }
+    i += 1
+  }
+  -1
+}

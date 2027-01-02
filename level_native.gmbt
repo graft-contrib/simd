@@ -1,0 +1,11 @@
+///|
+#@simd_gen.avx2_dispatch(mode="native")
+fn detect_level_impl() -> Level {
+  match @cpu.detect_level() {
+    2 => .Neon
+    3 => .Sse2
+    4 => .Sse42
+    5 => .Avx2
+    _ => .Scalar
+  }
+}

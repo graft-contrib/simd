@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install MoonBit
+        shell: bash
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+
+      - name: Install graft_cli
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.local/bin"
+          moon install graft-lang/graft_cli@0.2.1 --bin "$HOME/.local/bin"
+          "$HOME/.local/bin/graft_cli" --version
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Graft generate, check, and test
+        shell: bash
+        run: |
+          set -euo pipefail
+          graft_cli gen --include-tests .
+          graft_cli check --deny-warn --target native
+          graft_cli test --target native
+
+      - name: MoonBit check & test
+        shell: bash
+        run: |
+          set -euo pipefail
+          moon check --deny-warn --target native
+          moon test --target native
+
+      - name: Audit .mbti for internal/experimental leaks
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          ! grep -E '(@core_simd|@cpu|mbt_simd_)' pkg.generated.mbti
+
+  c-avx2-sanitizers:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare mock moonbit.h
+        run: |
+          mkdir -p /tmp/mock_mbt
+          printf '#pragma once\n#include <stdint.h>\n#define MOONBIT_FFI_EXPORT\ntypedef uint8_t *moonbit_bytes_t;\ntypedef uint16_t *moonbit_string_t;\n' > /tmp/mock_mbt/moonbit.h
+      - name: ASan + UBSan AVX2 C kernel tests
+        run: |
+          clang -std=c11 -O2 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Wall -Wextra -Werror \
+            -I/tmp/mock_mbt internal/cpu/stub.c tests/c/avx2_test.c -lm -o /tmp/avx2_test_asan
+          /tmp/avx2_test_asan

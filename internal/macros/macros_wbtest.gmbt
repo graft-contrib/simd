@@ -1,0 +1,165 @@
+///|
+fn mk_struct_site(name : String, raw_args : String) -> @elab.DeclSite {
+  @elab.DeclSite::Attr(
+    macro_alias="simd_gen",
+    name="test",
+    target=@elab.DeclView::Struct(
+      {
+        name,
+        pkg: "graft-contrib/simd",
+        vis: @elab.Visibility::Pub,
+        type_params: [],
+        fields: [],
+        attrs: [],
+        doc: "",
+        span: @elab.Span::empty(),
+      },
+    ),
+    args=@elab.Syntax::from_raw(raw_args, kind=@elab.SyntaxKind::AttrArgs),
+    span=@elab.Span::empty(),
+  )
+}
+
+///|
+fn run_ok(
+  f : (@elab.DeclCtx, @elab.DeclSite) -> @elab.DeclOut raise @elab.ElabFail,
+  name : String,
+  raw_args : String,
+) -> String raise {
+  let out = f(@elab.DeclCtx::mock(), mk_struct_site(name, raw_args))
+  match out {
+    Items(items~, ..) => items.render_debug()
+    Replace(q) => q.render_debug()
+  }
+}
+
+///|
+fn run_fails(
+  f : (@elab.DeclCtx, @elab.DeclSite) -> @elab.DeclOut raise @elab.ElabFail,
+  name : String,
+  raw_args : String,
+) -> Bool raise {
+  try {
+    let _ = f(@elab.DeclCtx::mock(), mk_struct_site(name, raw_args))
+    false
+  } catch {
+    @elab.ElabFail::Failed(_) => true
+    err => raise err
+  }
+}
+
+///|
+test "parse_attr_kv, split_colon, and parse_float_bit_spec" {
+  let kv = parse_attr_kv(
+    @elab.Syntax::from_raw(
+      "half=\"F32x4\", lane=\"Float\", lanes=8, array_io=true, ops=\"abs,min,max\"",
+      kind=@elab.SyntaxKind::AttrArgs,
+    ),
+  )
+  assert_eq(arg_str(kv, "half", ""), "F32x4")
+  assert_eq(arg_str(kv, "lane", ""), "Float")
+  assert_eq(arg_str(kv, "lanes", ""), "8")
+  assert_true(arg_bool(kv, "array_io"))
+  assert_eq(@elab.split_csv_args(arg_str(kv, "ops", "")), ["abs", "min", "max"])
+  match split_colon("select_f32:F32x4") {
+    Some(#(lhs~, rhs~)) => {
+      assert_eq(lhs, "select_f32")
+      assert_eq(rhs, "F32x4")
+    }
+    None => abort("expected split_colon match")
+  }
+  match parse_float_bit_spec("U32x4:0x8000_0000U:0x7F80_0000U:0x7FFF_FFFFU") {
+    Some(#(bits_ty~, sign_mask~, exp_mask~, abs_mask~)) => {
+      assert_eq(bits_ty, "U32x4")
+      assert_eq(sign_mask, "0x8000_0000U")
+      assert_eq(exp_mask, "0x7F80_0000U")
+      assert_eq(abs_mask, "0x7FFF_FFFFU")
+    }
+    None => abort("expected float bit spec")
+  }
+}
+
+///|
+test "expand_wide256 emits constructors, ops, blend, masked ops, and rejects missing args" {
+  let ok = run_ok(
+    expand_wide256,
+    "I8x32",
+    "half=\"I8x16\", lane=\"Int32\", lanes=32, mask=\"Mask8x32\", select=\"lo:select_i8\", arith=\"add,sub,neg\", bitwise=true, cmp=\"eq,lt\", ops=\"abs,min,max\"",
+  )
+  assert_true(ok.contains("pub fn I8x32::zero() -> I8x32"))
+  assert_true(ok.contains("pub impl Add for I8x32"))
+  assert_true(ok.contains("pub fn I8x32::blend"))
+  assert_true(ok.contains("pub fn I8x32::masked_replace"))
+  assert_true(ok.contains("pub fn I8x32::masked_add"))
+  assert_true(ok.contains("mask.lo.select_i8"))
+
+  assert_true(run_fails(expand_wide256, "Bad", "lanes=3"))
+}
+
+///|
+test "expand_vec128 emits float_bits, rotate, masked ops, hsum, and compares" {
+  let res = run_ok(
+    expand_vec128,
+    "F32x4",
+    "lane=\"Float\", lanes=4, prefix=\"f32x4\", kind=\"f\", mask=\"Mask32x4\", array_io=true, arith=\"add,mul\", ops=\"abs,hsum,dot\", float_bits=\"U32x4:0x8000_0000U:0x7F80_0000U:0x7FFF_FFFFU\", masked=\"select_f32\"",
+  )
+  assert_true(res.contains("pub fn F32x4::load_array"))
+  assert_true(res.contains("pub fn F32x4::copysign"))
+  assert_true(res.contains("pub fn F32x4::is_finite"))
+  assert_true(res.contains("pub fn F32x4::masked_add"))
+  assert_true(res.contains("pub fn F32x4::masked_mul"))
+  assert_true(res.contains("/// "))
+
+  let rot = run_ok(
+    expand_vec128,
+    "U32x4",
+    "lane=\"UInt32\", lanes=4, prefix=\"i32x4\", kind=\"u\", mask=\"Mask32x4\", shift=true, bitwise=true, rotate=true, arith=\"add,sub,mul\", masked=\"select_u32\"",
+  )
+  assert_true(rot.contains("pub fn U32x4::rotl"))
+  assert_true(rot.contains("pub fn U32x4::rotr"))
+}
+
+///|
+test "expand_mask128, expand_mask256, expand_packed_buf, and dispatch macros" {
+  let m1 = run_ok(
+    expand_mask128,
+    "Mask32x4",
+    "prefix=\"i32x4\", lanes=4, selects=\"select_f32:F32x4\"",
+  )
+  assert_true(m1.contains("pub fn Mask32x4::select_f32"))
+
+  let m2 = run_ok(
+    expand_mask256,
+    "Mask32x8",
+    "half=\"Mask32x4\", half_mask=\"0xFU\", lanes=8, selects=\"select_f32:F32x8\"",
+  )
+  assert_true(m2.contains("pub fn Mask32x8::from_bitmask"))
+
+  let b = run_ok(
+    expand_packed_buf,
+    "F32Buf",
+    "elem=\"Float\", elem_bytes=4, vec128=\"F32x4\", vec256=\"F32x8\", from_array=true, from_bytes=true, to_array=true, copy_from=true, as_bytes=true, load128=true, store128=true, unsafe128=true, load256=true, store256=true, unsafe256=true",
+  )
+  assert_true(b.contains("pub fn F32Buf::load_x8"))
+  assert_true(b.contains("#alias(\"_[_]\")"))
+
+  let le = run_ok(expand_le_codecs, "F32Buf", "")
+  assert_true(le.contains("fn read_u32_le_bytes"))
+  assert_true(le.contains("fn write_u64_le_bytes"))
+
+  let nat = run_ok(expand_avx2_dispatch, "Level", "mode=\"native\"")
+  assert_true(nat.contains("fn avx2_try_swap_rb_rgba8"))
+  assert_true(
+    nat.contains("@cpu.avx2_dot_f64_bytes"),
+  )
+
+  let fb = run_ok(expand_avx2_dispatch, "Level", "mode=\"fallback\"")
+  assert_true(fb.contains("fn avx2_try_memeq_bytes"))
+
+  let loops = run_ok(expand_chunk_loops, "Slice", "")
+  assert_true(loops.contains("pub fn for_each_f64x2_mut"))
+
+  let wm = run_ok(expand_wide_math, "Math", "")
+  assert_true(wm.contains("pub fn exp_f32x8"))
+  assert_true(wm.contains("pub fn sincos_f32x8"))
+}

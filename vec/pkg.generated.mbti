@@ -1,0 +1,123 @@
+// Generated file, DON'T EDIT IT
+package "graft-contrib/simd/vec"
+
+// Values
+pub const F32X4_LANES : Int32 = 4
+
+pub const F32X8_LANES : Int32 = 8
+
+pub const F64X2_LANES : Int32 = 2
+
+pub const F64X4_LANES : Int32 = 4
+
+pub const I16X16_LANES : Int32 = 16
+
+pub const I16X8_LANES : Int32 = 8
+
+pub const I32X4_LANES : Int32 = 4
+
+pub const I32X8_LANES : Int32 = 8
+
+pub const I64X2_LANES : Int32 = 2
+
+pub const I64X4_LANES : Int32 = 4
+
+pub const I8X16_LANES : Int32 = 16
+
+pub const I8X32_LANES : Int32 = 32
+
+pub const U16X16_LANES : Int32 = 16
+
+pub const U16X8_LANES : Int32 = 8
+
+pub const U32X4_LANES : Int32 = 4
+
+pub const U32X8_LANES : Int32 = 8
+
+pub const U64X2_LANES : Int32 = 2
+
+pub const U64X4_LANES : Int32 = 4
+
+pub const U8X16_LANES : Int32 = 16
+
+pub const U8X32_LANES : Int32 = 32
+
+pub fn col_add_f32(Array[Float], Array[Float]) -> Array[Float]
+
+pub fn col_add_f64(Array[Double], Array[Double]) -> Array[Double]
+
+pub fn col_add_i16(Array[Int16], Array[Int16]) -> Array[Int16]
+
+pub fn col_add_i32(Array[Int32], Array[Int32]) -> Array[Int32]
+
+pub fn col_add_i64(Array[Int64], Array[Int64]) -> Array[Int64]
+
+pub fn col_add_u16(Array[UInt16], Array[UInt16]) -> Array[UInt16]
+
+pub fn col_add_u32(Array[UInt32], Array[UInt32]) -> Array[UInt32]
+
+pub fn col_add_u64(Array[UInt64], Array[UInt64]) -> Array[UInt64]
+
+pub fn col_add_u8(Array[Byte], Array[Byte]) -> Array[Byte]
+
+pub fn col_dot_f32(Array[Float], Array[Float]) -> Double
+
+pub fn col_dot_f64(Array[Double], Array[Double]) -> Double
+
+pub fn col_dot_i16(Array[Int16], Array[Int16]) -> Int32
+
+pub fn col_dot_i32(Array[Int32], Array[Int32]) -> Int64
+
+pub fn col_dot_i64(Array[Int64], Array[Int64]) -> Int64
+
+pub fn col_dot_u16(Array[UInt16], Array[UInt16]) -> UInt32
+
+pub fn col_dot_u32(Array[UInt32], Array[UInt32]) -> UInt64
+
+pub fn col_dot_u64(Array[UInt64], Array[UInt64]) -> UInt64
+
+pub fn col_dot_u8(Array[Byte], Array[Byte]) -> UInt32
+
+pub fn col_scale_f32(Array[Float], Float) -> Array[Float]
+
+pub fn col_scale_f64(Array[Double], Double) -> Array[Double]
+
+pub fn col_scale_i16(Array[Int16], Int16) -> Array[Int16]
+
+pub fn col_scale_i32(Array[Int32], Int32) -> Array[Int32]
+
+pub fn col_scale_i64(Array[Int64], Int64) -> Array[Int64]
+
+pub fn col_scale_u16(Array[UInt16], UInt16) -> Array[UInt16]
+
+pub fn col_scale_u32(Array[UInt32], UInt32) -> Array[UInt32]
+
+pub fn col_scale_u64(Array[UInt64], UInt64) -> Array[UInt64]
+
+pub fn col_scale_u8(Array[Byte], Byte) -> Array[Byte]
+
+pub fn col_sum_f32(Array[Float]) -> Double
+
+pub fn col_sum_f64(Array[Double]) -> Double
+
+pub fn col_sum_i16(Array[Int16]) -> Int32
+
+pub fn col_sum_i32(Array[Int32]) -> Int64
+
+pub fn col_sum_i64(Array[Int64]) -> Int64
+
+pub fn col_sum_u16(Array[UInt16]) -> UInt32
+
+pub fn col_sum_u32(Array[UInt32]) -> UInt64
+
+pub fn col_sum_u64(Array[UInt64]) -> UInt64
+
+pub fn col_sum_u8(Array[Byte]) -> UInt32
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

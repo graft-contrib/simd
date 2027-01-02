@@ -1,0 +1,417 @@
+///|
+priv enum Avx2Ty {
+  FixedBytes
+  I32
+  U8
+  BytesTy
+  RefF32
+  RefI32
+  RefF64
+}
+
+///|
+fn avx2_ty_quote(ty : Avx2Ty) -> @elab.Quote {
+  match ty {
+    FixedBytes => @graft.quote! { FixedArray[Byte] }
+    I32 => @graft.quote! { Int32 }
+    U8 => @graft.quote! { Byte }
+    BytesTy => @graft.quote! { Bytes }
+    RefF32 => @graft.quote! { Ref[Float] }
+    RefI32 => @graft.quote! { Ref[Int32] }
+    RefF64 => @graft.quote! { Ref[Double] }
+  }
+}
+
+///|
+type Avx2Param = #(name : String, ty : Avx2Ty)
+
+///|
+type Avx2Entry = #(name : String, params : Array[Avx2Param])
+
+///|
+fn avx2_entries() -> Array[Avx2Entry] {
+  [
+    #(
+      name = "swap_rb_rgba8",
+      params = [
+        #(name = "dst", ty = FixedBytes),
+        #(name = "src", ty = FixedBytes),
+        #(name = "n", ty = I32),
+      ],
+    ),
+    #(
+      name = "lerp_u8",
+      params = [
+        #(name = "dst", ty = FixedBytes),
+        #(name = "a", ty = FixedBytes),
+        #(name = "b", ty = FixedBytes),
+        #(name = "n", ty = I32),
+        #(name = "t_u8", ty = U8),
+      ],
+    ),
+    #(
+      name = "dot_f32_bytes",
+      params = [
+        #(name = "a", ty = FixedBytes),
+        #(name = "b", ty = FixedBytes),
+        #(name = "n", ty = I32),
+        #(name = "out", ty = RefF32),
+      ],
+    ),
+    #(
+      name = "blend_u8_256",
+      params = [
+        #(name = "dst", ty = FixedBytes),
+        #(name = "a", ty = FixedBytes),
+        #(name = "b", ty = FixedBytes),
+        #(name = "n", ty = I32),
+        #(name = "alpha_256", ty = I32),
+      ],
+    ),
+    #(
+      name = "premul_src_over_rgba8",
+      params = [
+        #(name = "dst", ty = FixedBytes),
+        #(name = "src", ty = FixedBytes),
+        #(name = "n", ty = I32),
+      ],
+    ),
+    #(
+      name = "find_byte_bytes",
+      params = [
+        #(name = "data", ty = BytesTy),
+        #(name = "start", ty = I32),
+        #(name = "end", ty = I32),
+        #(name = "needle", ty = U8),
+        #(name = "out", ty = RefI32),
+      ],
+    ),
+    #(
+      name = "count_byte_bytes",
+      params = [
+        #(name = "data", ty = BytesTy),
+        #(name = "start", ty = I32),
+        #(name = "end", ty = I32),
+        #(name = "needle", ty = U8),
+        #(name = "out", ty = RefI32),
+      ],
+    ),
+    #(
+      name = "is_ascii_bytes",
+      params = [
+        #(name = "data", ty = BytesTy),
+        #(name = "start", ty = I32),
+        #(name = "end", ty = I32),
+        #(name = "out", ty = RefI32),
+      ],
+    ),
+    #(
+      name = "memeq_bytes",
+      params = [
+        #(name = "a", ty = BytesTy),
+        #(name = "a_off", ty = I32),
+        #(name = "b", ty = BytesTy),
+        #(name = "b_off", ty = I32),
+        #(name = "n", ty = I32),
+        #(name = "out", ty = RefI32),
+      ],
+    ),
+    #(
+      name = "xor_u8_in_place",
+      params = [
+        #(name = "dst", ty = FixedBytes),
+        #(name = "src", ty = FixedBytes),
+        #(name = "n", ty = I32),
+      ],
+    ),
+    #(
+      name = "dot_f64_bytes",
+      params = [
+        #(name = "a", ty = FixedBytes),
+        #(name = "b", ty = FixedBytes),
+        #(name = "n", ty = I32),
+        #(name = "out", ty = RefF64),
+      ],
+    ),
+  ]
+}
+
+///|
+/// Compile-time macro generating all 11 typed `avx2_try_*` dispatchers
+/// for either `mode="native"` (calling `@cpu.avx2_*`) or `mode="fallback"`
+/// (returning `false`) from a single canonical specification table.
+#graft.decl_elab("avx2_dispatch")
+pub fn expand_avx2_dispatch(
+  _ctx : @elab.DeclCtx,
+  site : @elab.DeclSite,
+) -> @elab.DeclOut raise @elab.ElabFail {
+  guard site is Attr(args=raw_args, span~, ..) else {
+    fail_diag("simd_gen::avx2_dispatch must be used as an attribute macro")
+  }
+  let args = parse_attr_kv(raw_args)
+  let mode = arg_str(args, "mode", "")
+  guard mode == "native" || mode == "fallback" else {
+    fail_diag(
+      "simd_gen::avx2_dispatch requires mode=\"native\" or mode=\"fallback\"",
+      span~,
+    )
+  }
+  let items : Array[@elab.Quote] = []
+  for entry in avx2_entries() {
+    let #(name~, params~) = entry
+    let fn_id = id("avx2_try_\{name}")
+    let param_quotes : Array[@elab.Quote] = []
+    let arg_ids : Array[@elab.Ident] = []
+    for param in params {
+      let #(name = pname, ty = pty) = param
+      let pid = if mode == "native" { id(pname) } else { id("_\{pname}") }
+      let pty_q = avx2_ty_quote(pty)
+      param_quotes.push(@graft.quote! { $pid : $pty_q })
+      arg_ids.push(id(pname))
+    }
+    let body = if mode == "native" {
+      let cpu_fn = cpu_pkg("avx2_\{name}")
+      @graft.quote! { $cpu_fn($*(arg_ids, ", ")) != 0 }
+    } else {
+      @graft.quote! { false }
+    }
+    items.push(
+      @graft.quote! {
+        fn $fn_id($*(param_quotes, ", ")) -> Bool {
+          $body
+        }
+      },
+    )
+  }
+  finish_items(items, "avx2_dispatch(\{mode})")
+}
+
+///|
+/// Compile-time macro generating vectorized chunk-loop mutators and
+/// mappers (`for_each_u8x16_mut`, `map_u8x16`, `for_each_f32x4_mut`,
+/// `for_each_i32x4_mut`, `for_each_f64x2_mut`) with zero hand-written duplication.
+#graft.decl_elab("chunk_loops")
+pub fn expand_chunk_loops(
+  _ctx : @elab.DeclCtx,
+  site : @elab.DeclSite,
+) -> @elab.DeclOut raise @elab.ElabFail {
+  guard site is Attr(..) else {
+    fail_diag("simd_gen::chunk_loops must be used as an attribute macro")
+  }
+  let items : Array[@elab.Quote] = []
+  let d_u8_mut = doc_quote(
+    "Applies `f_vec` to every full 16-byte chunk in `buf`, then `f_scalar` to trailing bytes.",
+  )
+  items.push(
+    @graft.quote! {
+      $d_u8_mut
+      pub fn for_each_u8x16_mut(
+        buf : FixedArray[Byte],
+        f_vec : (U8x16) -> U8x16,
+        f_scalar : (Byte) -> Byte,
+      ) -> Unit {
+        let n = buf.length()
+        let mut i = 0
+        while i + 16 <= n {
+          f_vec(U8x16::unsafe_load(buf, i)).unsafe_store(buf, i)
+          i += 16
+        }
+        while i < n {
+          buf[i] = f_scalar(buf[i])
+          i += 1
+        }
+      }
+    },
+  )
+  let d_u8_map = doc_quote(
+    "Maps every full 16-byte chunk from `src` to `dst` using `f_vec`, then tail via `f_scalar`.",
+  )
+  items.push(
+    @graft.quote! {
+      $d_u8_map
+      pub fn map_u8x16(
+        dst : FixedArray[Byte],
+        src : FixedArray[Byte],
+        f_vec : (U8x16) -> U8x16,
+        f_scalar : (Byte) -> Byte,
+      ) -> Unit {
+        let n = if dst.length() < src.length() { dst.length() } else { src.length() }
+        let mut i = 0
+        while i + 16 <= n {
+          f_vec(U8x16::unsafe_load(src, i)).unsafe_store(dst, i)
+          i += 16
+        }
+        while i < n {
+          dst[i] = f_scalar(src[i])
+          i += 1
+        }
+      }
+    },
+  )
+  let buf_specs = [
+    #(
+      fn_name = "for_each_f32x4_mut",
+      buf_ty = "F32Buf",
+      vec_ty = "F32x4",
+      elem_ty = "Float",
+      step = 4,
+      sfx = "x4",
+    ),
+    #(
+      fn_name = "for_each_i32x4_mut",
+      buf_ty = "I32Buf",
+      vec_ty = "I32x4",
+      elem_ty = "Int32",
+      step = 4,
+      sfx = "x4",
+    ),
+    #(
+      fn_name = "for_each_f64x2_mut",
+      buf_ty = "F64Buf",
+      vec_ty = "F64x2",
+      elem_ty = "Double",
+      step = 2,
+      sfx = "x2",
+    ),
+  ]
+  for spec in buf_specs {
+    let #(fn_name~, buf_ty~, vec_ty~, elem_ty~, step~, sfx~) = spec
+    let d = doc_quote(
+      "Applies `f_vec` to every full \{step}-lane chunk in `buf`, then `f_scalar` to trailing elements.",
+    )
+    let fn_id = id(fn_name)
+    let buf_id = id(buf_ty)
+    let vec_id = id(vec_ty)
+    let elem_id = id(elem_ty)
+    let store_id = id("unsafe_store_\{sfx}")
+    let load_id = id("unsafe_load_\{sfx}")
+    items.push(
+      @graft.quote! {
+        $d
+        pub fn $fn_id(
+          buf : $buf_id,
+          f_vec : ($vec_id) -> $vec_id,
+          f_scalar : ($elem_id) -> $elem_id,
+        ) -> Unit {
+          let n = buf.length()
+          let mut i = 0
+          while i + $step <= n {
+            buf.$store_id(i, f_vec(buf.$load_id(i)))
+            i += $step
+          }
+          while i < n {
+            buf[i] = f_scalar(buf[i])
+            i += 1
+          }
+        }
+      },
+    )
+  }
+  finish_items(items, "chunk_loops")
+}
+
+///|
+/// Compile-time macro generating 256-bit `F32x8` transcendental math
+/// wrappers (`exp_f32x8`, `log_f32x8`, `sin_f32x8`, `cos_f32x8`, `exp2_f32x8`,
+/// `log2_f32x8`, `pow_f32x8`, `sincos_f32x8`) from the 128-bit `F32x4` kernels.
+#graft.decl_elab("wide_math")
+pub fn expand_wide_math(
+  _ctx : @elab.DeclCtx,
+  site : @elab.DeclSite,
+) -> @elab.DeclOut raise @elab.ElabFail {
+  guard site is Attr(..) else {
+    fail_diag("simd_gen::wide_math must be used as an attribute macro")
+  }
+  let items : Array[@elab.Quote] = []
+  let unary = [
+    #(op = "exp", desc = "branchless vector `exp(x)` on `F32x8`"),
+    #(op = "log", desc = "branchless natural logarithm `ln(x)` on `F32x8`"),
+    #(op = "sin", desc = "branchless `sin(x)` on `F32x8`"),
+    #(op = "cos", desc = "branchless `cos(x)` on `F32x8`"),
+    #(op = "exp2", desc = "branchless `2^x` on `F32x8`"),
+    #(op = "log2", desc = "branchless `log2(x)` on `F32x8`"),
+  ]
+  for spec in unary {
+    let #(op~, desc~) = spec
+    let d = doc_quote("Evaluates \{desc} (dual-`V128`, all targets).")
+    let fn8_id = id("\{op}_f32x8")
+    let fn4_id = id("\{op}_f32x4")
+    items.push(
+      @graft.quote! {
+        $d
+        pub fn $fn8_id(x : F32x8) -> F32x8 {
+          { lo: $fn4_id(x.lo), hi: $fn4_id(x.hi), }
+        }
+      },
+    )
+  }
+  let d_pow = doc_quote(
+    "Evaluates vector `pow(base, exp)` on positive `F32x8` bases (dual-`V128`, all targets).",
+  )
+  items.push(
+    @graft.quote! {
+      $d_pow
+      pub fn pow_f32x8(base : F32x8, exp : F32x8) -> F32x8 {
+        { lo: pow_f32x4(base.lo, exp.lo), hi: pow_f32x4(base.hi, exp.hi), }
+      }
+    },
+  )
+  let d_sincos = doc_quote(
+    "Computes `(sin(x), cos(x))` simultaneously on `F32x8` sharing range reduction.",
+  )
+  items.push(
+    @graft.quote! {
+      $d_sincos
+      pub fn sincos_f32x8(x : F32x8) -> (F32x8, F32x8) {
+        let (s_lo, c_lo) = sincos_f32x4(x.lo)
+        let (s_hi, c_hi) = sincos_f32x4(x.hi)
+        ({ lo: s_lo, hi: s_hi, }, { lo: c_lo, hi: c_hi, })
+      }
+    },
+  )
+  finish_items(items, "wide_math")
+}
+
+///|
+/// Compile-time macro generating native `pub impl SimdLane` instances
+/// across all 9 hardware SIMD scalar element types.
+#graft.decl_elab("simd_lane_impls")
+pub fn expand_simd_lane_impls(
+  _ctx : @elab.DeclCtx,
+  site : @elab.DeclSite,
+) -> @elab.DeclOut raise @elab.ElabFail {
+  guard site is Attr(..) else {
+    fail_diag("simd_gen::simd_lane_impls must be used as an attribute macro")
+  }
+  let items : Array[@elab.Quote] = []
+  let lanes = [
+    #(ty = "Byte", bytes = 1, n128 = 16),
+    #(ty = "Int16", bytes = 2, n128 = 8),
+    #(ty = "UInt16", bytes = 2, n128 = 8),
+    #(ty = "Int32", bytes = 4, n128 = 4),
+    #(ty = "UInt32", bytes = 4, n128 = 4),
+    #(ty = "Int64", bytes = 8, n128 = 2),
+    #(ty = "UInt64", bytes = 8, n128 = 2),
+    #(ty = "Float", bytes = 4, n128 = 4),
+    #(ty = "Double", bytes = 8, n128 = 2),
+  ]
+  for entry in lanes {
+    let #(ty~, bytes~, n128~) = entry
+    let ty_id = id(ty)
+    items.push(
+      @graft.quote! {
+        pub impl SimdLane for $ty_id with fn simd_lane_bytes(_self) {
+          $bytes
+        }
+      },
+    )
+    items.push(
+      @graft.quote! {
+        pub impl SimdLane for $ty_id with fn simd_lanes_128(_self) {
+          $n128
+        }
+      },
+    )
+  }
+  finish_items(items, "simd_lane_impls")
+}

@@ -1,0 +1,97 @@
+///|
+/// Unrolled dual-`V128` 8-lane unsigned 32-bit vector.
+#@simd_gen.wide256(
+  half="U32x4",
+  lane="UInt32",
+  lanes=8,
+  mask="Mask32x8",
+  select="lo:select_u32",
+  arith="add,sub,mul",
+  bitwise=true,
+  shift_methods=true,
+  cmp="eq,lt,gt",
+  ops="min,max,hsum,hmin,hmax",
+)
+#valtype
+pub struct U32x8 {
+  lo : U32x4
+  hi : U32x4
+}
+
+///|
+/// Unrolled dual-`V128` 4-lane signed 64-bit vector.
+#@simd_gen.wide256(
+  half="I64x2",
+  lane="Int64",
+  lanes=4,
+  mask="Mask64x4",
+  select="lo:select_i64",
+  arith="add,sub,mul",
+  bitwise=true,
+  cmp="eq,lt",
+  ops="min,max,hsum",
+)
+#valtype
+pub struct I64x4 {
+  lo : I64x2
+  hi : I64x2
+}
+
+///|
+/// Unrolled dual-`V128` 4-lane unsigned 64-bit vector.
+#@simd_gen.wide256(
+  half="U64x2",
+  lane="UInt64",
+  lanes=4,
+  mask="Mask64x4",
+  select="lo:select_u64",
+  arith="add,sub,mul",
+  bitwise=true,
+  cmp="eq,lt",
+  ops="min,max,hsum",
+)
+#valtype
+pub struct U64x4 {
+  lo : U64x2
+  hi : U64x2
+}
+
+///|
+/// Unrolled dual-`V128` 8-lane 32-bit float vector for higher ILP across NEON/SSE/AVX2.
+#@simd_gen.wide256(
+  half="F32x4",
+  lane="Float",
+  lanes=8,
+  mask="Mask32x8",
+  select="direct:select_f32",
+  unsafe_io=true,
+  array_io=true,
+  new_fn=true,
+  arith="add,sub,mul,div,neg",
+  cmp="eq,ne,lt,le,gt,ge",
+  ops="abs,sqrt,ceil,floor,trunc,round_even,min,max,pmin,pmax,clamp,mul_add,recip,rsqrt,copysign,lerp,hsum,dot,hmin_p,hmax_p",
+)
+#valtype
+pub struct F32x8 {
+  lo : F32x4
+  hi : F32x4
+}
+
+///|
+/// Unrolled dual-`V128` 4-lane 64-bit float vector.
+#@simd_gen.wide256(
+  half="F64x2",
+  lane="Double",
+  lanes=4,
+  mask="Mask64x4",
+  select="lo:select_f64",
+  new_fn=true,
+  arith="add,sub,mul,div,neg",
+  cmp="eq,lt",
+  ops="abs,sqrt,min,max,mul_add,hsum,dot,hmin_p,hmax_p",
+)
+#valtype
+pub struct F64x4 {
+  lo : F64x2
+  hi : F64x2
+}

@@ -1,0 +1,17 @@
+///|
+#cfg(target="wasm")
+fn detect_non_native_level() -> Level {
+  .WasmSimd128
+}
+
+///|
+#cfg(not(target="wasm"))
+fn detect_non_native_level() -> Level {
+  .Scalar
+}
+
+///|
+#@simd_gen.avx2_dispatch(mode="fallback")
+fn detect_level_impl() -> Level {
+  detect_non_native_level()
+}

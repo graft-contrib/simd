@@ -1,0 +1,97 @@
+///|
+type BenchCfg = #(floats : Int32, pixels : Int32, count : UInt32)
+
+///|
+fn default_bench_cfg() -> BenchCfg {
+  #(floats = 4096, pixels = 4096, count = 2U)
+}
+
+///|
+fn make_float_pair() using (cfg : BenchCfg) -> (
+  FixedArray[Float],
+  FixedArray[Float],
+) {
+  let #(floats = n, ..) = cfg
+  let a = FixedArray::make(n, 0.0F)
+  let c = FixedArray::make(n, 0.0F)
+  for i in 0..<n {
+    a[i] = Float::from_int(i % 17 + 1) * 0.25F
+    c[i] = Float::from_int(i % 13 + 1) * 0.5F
+  }
+  (a, c)
+}
+
+///|
+test "bench: dot_f32 (4096 floats, FixedArray[Float])" {
+  given cfg : BenchCfg = default_bench_cfg()
+  let #(count~, ..) = cfg
+  let (a, c) = make_float_pair()
+  let b : @bench.T = @bench.Bench()
+  b.bench(name="simd_dot_f32_4096", count~, () => b.keep(@simd.dot_f32(a, c)))
+}
+
+///|
+test "bench: dot_f32_buf (4096 floats, F32Buf / AVX2)" {
+  given cfg : BenchCfg = default_bench_cfg()
+  let #(floats = n, count~, ..) = cfg
+  let a = @simd.F32Buf::make(n, 0.0F)
+  let c = @simd.F32Buf::make(n, 0.0F)
+  for i in 0..<n {
+    a[i] = Float::from_int(i % 17 + 1) * 0.25F
+    c[i] = Float::from_int(i % 13 + 1) * 0.5F
+  }
+  let b : @bench.T = @bench.Bench()
+  b.bench(
+    name="simd_dot_f32_buf_4096",
+    count~,
+    () => { b.keep(@simd.dot_f32_buf(a, c)) },
+  )
+}
+
+///|
+test "bench: premul_src_over_rgba8 (4096 pixels / 16 KiB)" {
+  let #(pixels = px, count~, ..) = default_bench_cfg()
+  let bytes = px * 4
+  let dst = FixedArray::make(bytes, b'\x00')
+  let src = FixedArray::make(bytes, b'\x00')
+  for i in 0..<px {
+    let off = i * 4
+    dst[off] = b'\x80'
+    dst[off + 1] = b'\x40'
+    dst[off + 2] = b'\x20'
+    dst[off + 3] = b'\xFF'
+    src[off] = b'\x40'
+    src[off + 1] = b'\x60'
+    src[off + 2] = b'\x70'
+    src[off + 3] = b'\x80'
+  }
+  let b : @bench.T = @bench.Bench()
+  b.bench(
+    name="simd_premul_src_over_rgba8_4096px",
+    count~,
+    () => {
+      @simd.premul_src_over_rgba8(dst, src)
+      b.keep(dst[0])
+    },
+  )
+}
+
+///|
+test "bench: swap_rb_rgba8 (4096 pixels / 16 KiB)" {
+  let #(pixels = px, count~, ..) = default_bench_cfg()
+  let bytes = px * 4
+  let dst = FixedArray::make(bytes, b'\x00')
+  let src = FixedArray::make(bytes, b'\x00')
+  for i in 0..<bytes {
+    src[i] = (i * 3 + 11).to_byte()
+  }
+  let b : @bench.T = @bench.Bench()
+  b.bench(
+    name="simd_swap_rb_rgba8_4096px",
+    count~,
+    () => {
+      @simd.swap_rb_rgba8(dst, src)
+      b.keep(dst[0])
+    },
+  )
+}

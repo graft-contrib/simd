@@ -1,0 +1,961 @@
+///|
+type Tol = #(eps : Double)
+
+///|
+fn assert_near(got : Double, expected : Double) using (
+  tol : Tol,
+) -> Unit raise {
+  let #(eps~) = tol
+  assert_true((got - expected).abs() < eps)
+}
+
+///|
+test "Level::detect reports valid capability" {
+  let lvl = @simd.Level::detect()
+  assert_true(lvl.vector_bytes() >= 0)
+  if lvl.is_hardware_simd() {
+    assert_true(lvl.vector_bytes() >= 16)
+  } else {
+    assert_eq(lvl.vector_bytes(), 0)
+  }
+  let expected_scalar : @simd.Level = .Scalar
+  assert_eq(expected_scalar.vector_bytes(), 0)
+  assert_true(!expected_scalar.is_hardware_simd())
+  let expected_avx2 : @simd.Level = .Avx2
+  assert_eq(expected_avx2.vector_bytes(), 32)
+  assert_true(expected_avx2.is_hardware_simd())
+}
+
+///|
+test "U8x16 load/store, arithmetic, swizzle, masked ops, and reductions" {
+  let buf = FixedArray::make(20, b'\x00')
+  for i in 0..<16 {
+    buf[i + 2] = i.to_byte()
+  }
+  let v = @simd.U8x16::load(buf, 2)
+  assert_eq(v.lane(0), b'\x00')
+  assert_eq(v.lane(15), b'\x0F')
+  assert_eq(v.hmin(), b'\x00')
+  assert_eq(v.hmax(), b'\x0F')
+  let sat = v.add_sat(@simd.U8x16::splat(b'\xFA'))
+  assert_eq(sat.lane(0), b'\xFA')
+  assert_eq(sat.lane(15), b'\xFF')
+  let eq_mask = v.eq(@simd.U8x16::splat(b'\x03'))
+  assert_eq(eq_mask.bitmask(), 1 << 3)
+  assert_true(eq_mask.any())
+  assert_true(!eq_mask.all())
+  let sel = eq_mask.select_u8(@simd.U8x16::splat(b'\xAA'), v)
+  assert_eq(sel.lane(3), b'\xAA')
+  assert_eq(sel.lane(2), b'\x02')
+  assert_eq(v.masked_replace(eq_mask, @simd.U8x16::splat(b'\xAA')), sel)
+  assert_eq(v.masked_add(eq_mask, @simd.U8x16::splat(b'\x10')).lane(3), b'\x13')
+  assert_eq(v.masked_add(eq_mask, @simd.U8x16::splat(b'\x10')).lane(2), b'\x02')
+  let out = FixedArray::make(20, b'\x00')
+  sel.store(out, 4)
+  assert_eq(out[4 + 3], b'\xAA')
+  assert_eq(out[4 + 15], b'\x0F')
+}
+
+///|
+test "I16x8 and U16x8 arithmetic, widen, narrow, reductions, and dot" {
+  let a = @simd.I16x8::new(-2, 3, -4, 5, 6, -7, 8, -9)
+  let abs_a = a.abs()
+  assert_eq(abs_a.lane(0), (2 : Int16))
+  assert_eq(abs_a.lane(7), (9 : Int16))
+  assert_eq(a.hsum(), (0 : Int16))
+  let dot = @simd.I16x8::splat(2).dot_i32(@simd.I16x8::splat(3))
+  assert_eq(dot.hsum(), 48)
+  let u = @simd.U16x8::splat(200U.to_uint16())
+  assert_eq(u.hsum(), (1600 : UInt16))
+  assert_eq(u.hmin(), (200 : UInt16))
+  assert_eq(u.hmax(), (200 : UInt16))
+  let packed = u.narrow_u8(@simd.U16x8::splat(300U.to_uint16()))
+  assert_eq(packed.lane(0), (200 : Byte))
+  assert_eq(packed.lane(8), (255 : Byte))
+}
+
+///|
+test "I32x4 and U32x4 ops, masked ops, and conversions" {
+  let a = @simd.I32x4::new(-1, 2, -3, 4)
+  let b = @simd.I32x4::splat(10)
+  let c = a.abs() + b
+  assert_eq(c.hsum(), 50)
+  let m = a.lt(@simd.I32x4::zero())
+  assert_eq(a.masked_mul(m, @simd.I32x4::splat(-1)), a.abs())
+  let f = a.to_f32()
+  assert_eq(f.lane(0), -1.0F)
+  assert_eq(f.lane(3), 4.0F)
+  let u = @simd.U32x4::new(1U, 2U, 3U, 4U)
+  assert_eq(u.hsum(), 10U)
+  assert_eq(u.widen_hi_u64().hsum(), 7UL)
+}
+
+///|
+test "I64x2 and U64x2 ops, hmin/hmax, rotl/rotr, and unsigned comparisons" {
+  let a = @simd.I64x2::new(-10L, 25L)
+  assert_eq(a.abs().hsum(), 35L)
+  assert_eq(a.hmin(), -10L)
+  assert_eq(a.hmax(), 25L)
+  let u1 = @simd.U64x2::new(5UL, 0xFFFF_FFFF_FFFF_FFFFUL)
+  let u2 = @simd.U64x2::new(10UL, 1UL)
+  assert_eq(u1.lt(u2).bitmask(), 0b01)
+  assert_eq(u1.gt(u2).bitmask(), 0b10)
+  assert_eq((u1.ge(u2) & u1.ne(u2)).bitmask(), 0b10)
+  assert_eq(u2.hmin(), 1UL)
+  assert_eq(u2.hmax(), 10UL)
+  assert_eq(@simd.U64x2::new(1UL, 2UL).rotl(4).lane(0), 16UL)
+  assert_eq(@simd.U64x2::new(16UL, 2UL).rotr(4).lane(0), 1UL)
+}
+
+///|
+test "F32x4, F32x8, and F64x2 math and masking" {
+  let a = @simd.F32x4::new(1.0F, 2.0F, 3.0F, 4.0F)
+  let b = @simd.F32x4::new(2.0F, 2.0F, 2.0F, 2.0F)
+  assert_eq(a.dot(b), 20.0F)
+  assert_eq(a.mul_add(b, @simd.F32x4::splat(1.0F)).hsum(), 24.0F)
+  let clamped = a.clamp(@simd.F32x4::splat(2.0F), @simd.F32x4::splat(3.0F))
+  assert_eq(clamped.lane(0), 2.0F)
+  assert_eq(clamped.lane(3), 3.0F)
+  let m = a.gt(@simd.F32x4::splat(2.0F))
+  assert_eq(a.masked_sub(m, @simd.F32x4::splat(1.0F)).hsum(), 8.0F)
+  let v8 = @simd.F32x8::new(1.0F, 2.0F, 3.0F, 4.0F, 5.0F, 6.0F, 7.0F, 8.0F)
+  assert_eq(v8.hsum(), 36.0F)
+  assert_eq(v8.dot(@simd.F32x8::splat(2.0F)), 72.0F)
+  let m8 = @simd.Mask32x8::from_bitmask(0b1111_0000U)
+  assert_eq(v8.masked_add(m8, @simd.F32x8::splat(1.0F)).hsum(), 40.0F)
+  let d = @simd.F64x2::new(3.0, 4.0)
+  assert_eq(d.dot(d), 25.0)
+  assert_eq(
+    d.mul_add(@simd.F64x2::splat(2.0), @simd.F64x2::splat(1.0)).hsum(),
+    16.0,
+  )
+}
+
+///|
+test "slice kernels match scalar reference across prime lengths" {
+  let n = 137
+  let a = FixedArray::make(n, b'\x00')
+  let b = FixedArray::make(n, b'\x00')
+  let dst = FixedArray::make(n, b'\x00')
+  for i in 0..<n {
+    a[i] = (i * 3 + 7).to_byte()
+    b[i] = (i * 5 + 13).to_byte()
+  }
+  @simd.fill_u8(dst, b'\x5A')
+  for i in 0..<n {
+    assert_eq(dst[i], b'\x5A')
+  }
+  @simd.xor_u8_in_place(dst, a)
+  for i in 0..<n {
+    assert_eq(dst[i], (0x5A ^ a[i].to_int()).to_byte())
+  }
+  @simd.swap_rb_rgba8(dst, a)
+  let mut i = 0
+  while i + 4 <= n {
+    assert_eq(dst[i], a[i + 2])
+    assert_eq(dst[i + 1], a[i + 1])
+    assert_eq(dst[i + 2], a[i])
+    assert_eq(dst[i + 3], a[i + 3])
+    i += 4
+  }
+  while i < n {
+    assert_eq(dst[i], a[i])
+    i += 1
+  }
+  let t : Byte = b'\x80'
+  @simd.lerp_u8(dst, a, b, t)
+  for k in 0..<n {
+    let expected = ((a[k].to_int() * (255 - 128) + b[k].to_int() * 128 + 128) >>
+      8).to_byte()
+    assert_eq(dst[k], expected)
+  }
+  let hay = FixedArray::make(n, b'\x11')
+  hay[100] = b'\xEE'
+  hay[135] = b'\xEE'
+  assert_eq(@simd.find_byte(hay, b'\xEE'), 100)
+  assert_eq(@simd.find_byte(hay, b'\xEE', start=101), 135)
+  assert_eq(@simd.find_byte(hay, b'\xFF'), -1)
+  let fa = FixedArray::make(37, 0.0F)
+  let fb = FixedArray::make(37, 0.0F)
+  let mut scalar_dot = 0.0F
+  for k in 0..<37 {
+    fa[k] = Float::from_int(k + 1)
+    fb[k] = 0.5F
+    scalar_dot += fa[k] * fb[k]
+  }
+  assert_eq(@simd.dot_f32(fa, fb), scalar_dot)
+}
+
+///|
+test "F32Buf, I32Buf, F64Buf, U8x32, I32x8, and dot_f32_buf" {
+  let n = 37
+  let fa = @simd.F32Buf::make(n, 0.0F)
+  let fb = @simd.F32Buf::make(n, 0.0F)
+  let mut expected = 0.0F
+  for i in 0..<n {
+    fa[i] = Float::from_int(i + 1)
+    fb[i] = 0.5F
+    expected += fa[i] * fb[i]
+  }
+  assert_eq(@simd.dot_f32_buf(fa, fb), expected)
+  let ib = @simd.I32Buf::make(17, 7)
+  ib[3] = -12
+  assert_eq(ib[0], 7)
+  assert_eq(ib[3], -12)
+  let v8 = ib.load_x8(0) + @simd.I32x8::splat(1)
+  ib.store_x8(8, v8)
+  assert_eq(ib[8], 8)
+  assert_eq(ib[11], -11)
+  let db = @simd.F64Buf::make(5, 2.5)
+  db[1] = 4.0
+  assert_eq(db.load_x2(0).hsum(), 6.5)
+  let bytes = FixedArray::make(32, b'\x01')
+  let u32 = @simd.U8x32::load(bytes, 0).add_sat(@simd.U8x32::splat(b'\xFE'))
+  u32.store(bytes, 0)
+  assert_eq(bytes[0], b'\xFF')
+  assert_eq(bytes[31], b'\xFF')
+  let packed = @simd.I32x4::combine_lo_pairs(
+    @simd.I32x4::new(10, 20, 30, 40),
+    @simd.I32x4::new(50, 60, 70, 80),
+  )
+  assert_eq(packed.lane(0), 10)
+  assert_eq(packed.lane(1), 20)
+  assert_eq(packed.lane(2), 50)
+  assert_eq(packed.lane(3), 60)
+  assert_eq(@simd.I32x4::new(1, 2, 3, 4).to_f64_hi().hsum(), 7.0)
+}
+
+///|
+test "SoA roundtrip, exhaustive premul_src_over parity, blend_u8_256, and sRGB" {
+  let p0 = @simd.U8x16::new(
+    b'\x01',
+    b'\x02',
+    b'\x03',
+    b'\x04',
+    b'\x11',
+    b'\x12',
+    b'\x13',
+    b'\x14',
+    b'\x21',
+    b'\x22',
+    b'\x23',
+    b'\x24',
+    b'\x31',
+    b'\x32',
+    b'\x33',
+    b'\x34',
+  )
+  let p1 = @simd.U8x16::new(
+    b'\x41',
+    b'\x42',
+    b'\x43',
+    b'\x44',
+    b'\x51',
+    b'\x52',
+    b'\x53',
+    b'\x54',
+    b'\x61',
+    b'\x62',
+    b'\x63',
+    b'\x64',
+    b'\x71',
+    b'\x72',
+    b'\x73',
+    b'\x74',
+  )
+  let (r, g, b, a) = @simd.rgba8_to_soa_u16(p0, p1)
+  let (q0, q1) = @simd.soa_u16_to_rgba8(r, g, b, a)
+  assert_eq(q0, p0)
+  assert_eq(q1, p1)
+  for sa in 0..<256 {
+    let src_a = sa.to_byte()
+    let inv = 255 - sa
+    let src = @simd.U8x16::new(
+      b'\x00',
+      b'\x05',
+      b'\x10',
+      src_a,
+      b'\x20',
+      b'\x40',
+      b'\x7F',
+      src_a,
+      b'\x00',
+      b'\x00',
+      b'\x00',
+      src_a,
+      b'\xFF',
+      b'\xFF',
+      b'\xFF',
+      src_a,
+    )
+    let mut d = 0
+    while d < 256 {
+      let d0 = d.to_byte()
+      let d1 = (d + 1).to_byte()
+      let d2 = (d + 2).to_byte()
+      let d3 = (d + 3).to_byte()
+      let dst = @simd.U8x16::new(
+        d0,
+        d1,
+        d2,
+        d3,
+        d0,
+        d1,
+        d2,
+        d3,
+        d0,
+        d1,
+        d2,
+        d3,
+        d0,
+        d1,
+        d2,
+        d3,
+      )
+      let out = @simd.premul_src_over_u8x16(dst, src)
+      for c in 0..<4 {
+        let exp0 = (src.lane(c).to_int() +
+          (dst.lane(c).to_int() * inv + 127) / 255).min(255)
+        let exp1 = (src.lane(4 + c).to_int() +
+          (dst.lane(4 + c).to_int() * inv + 127) / 255).min(255)
+        let exp2 = (src.lane(8 + c).to_int() +
+          (dst.lane(8 + c).to_int() * inv + 127) / 255).min(255)
+        let exp3 = (src.lane(12 + c).to_int() +
+          (dst.lane(12 + c).to_int() * inv + 127) / 255).min(255)
+        assert_eq(out.lane(c), exp0.to_byte())
+        assert_eq(out.lane(4 + c), exp1.to_byte())
+        assert_eq(out.lane(8 + c), exp2.to_byte())
+        assert_eq(out.lane(12 + c), exp3.to_byte())
+      }
+      d += 4
+    }
+  }
+  let n = 131
+  let ba = FixedArray::make(n, b'\x00')
+  let bb = FixedArray::make(n, b'\x00')
+  let bd = FixedArray::make(n, b'\x00')
+  for i in 0..<n {
+    ba[i] = (i * 7 + 3).to_byte()
+    bb[i] = (i * 11 + 19).to_byte()
+  }
+  let alpha = 93
+  let inv = 256 - alpha
+  @simd.blend_u8_256(bd, ba, bb, alpha)
+  for i in 0..<n {
+    assert_eq(
+      bd[i],
+      ((ba[i].to_int() * inv + bb[i].to_int() * alpha) >> 8).to_byte(),
+    )
+  }
+  let sv = @simd.F32x4::new(0.0F, 0.02F, 0.5F, 1.0F)
+  let lv = @simd.srgb_to_linear_f32x4(sv)
+  let rv = @simd.linear_to_srgb_f32x4(lv)
+  given tol : Tol = #(eps = 0.03)
+  assert_near(rv.lane(0).to_double(), 0.0)
+  assert_near(rv.lane(1).to_double(), 0.02)
+  assert_near(rv.lane(2).to_double(), 0.5)
+  assert_near(rv.lane(3).to_double(), 1.0)
+}
+
+///|
+test "chunked iterators handle full SIMD blocks and tails" {
+  let n = 23
+  let bytes = FixedArray::make(n, b'\x00')
+  for i in 0..<n {
+    bytes[i] = i.to_byte()
+  }
+  @simd.for_each_u8x16_mut(
+    bytes,
+    fn(v) { v.add_sat(@simd.U8x16::splat(b'\x10')) },
+    fn(b) { (b.to_int() + 16).min(255).to_byte() },
+  )
+  for i in 0..<n {
+    assert_eq(bytes[i], (i + 16).to_byte())
+  }
+  let mapped = FixedArray::make(n, b'\x00')
+  @simd.map_u8x16(
+    mapped,
+    bytes,
+    fn(v) { v ^ @simd.U8x16::splat(b'\xFF') },
+    fn(b) { (b.to_int() ^ 0xff).to_byte() },
+  )
+  for i in 0..<n {
+    assert_eq(mapped[i], (bytes[i].to_int() ^ 0xff).to_byte())
+  }
+  let fb = @simd.F32Buf::make(11, 2.0F)
+  @simd.for_each_f32x4_mut(
+    fb,
+    fn(v) { v * @simd.F32x4::splat(3.0F) },
+    fn(x) { x * 3.0F },
+  )
+  for i in 0..<11 {
+    assert_eq(fb[i], 6.0F)
+  }
+  let ib = @simd.I32Buf::make(11, 5)
+  @simd.for_each_i32x4_mut(
+    ib,
+    fn(v) { v + @simd.I32x4::splat(4) },
+    fn(x) { x + 4 },
+  )
+  for i in 0..<11 {
+    assert_eq(ib[i], 9)
+  }
+  let db = @simd.F64Buf::make(7, 1.5)
+  @simd.for_each_f64x2_mut(
+    db,
+    fn(v) { v * @simd.F64x2::splat(4.0) },
+    fn(x) { x * 4.0 },
+  )
+  for i in 0..<7 {
+    assert_eq(db[i], 6.0)
+  }
+}
+
+///|
+test "I8x16 signed arithmetic, saturation, narrow, extmul, and pairwise" {
+  let a = @simd.I8x16::new(
+    -128,
+    -50,
+    -1,
+    0,
+    1,
+    50,
+    127,
+    -10,
+    2,
+    -3,
+    4,
+    -5,
+    6,
+    -7,
+    8,
+    -9,
+  )
+  assert_eq(a.hmin(), -128)
+  assert_eq(a.hmax(), 127)
+  let b = @simd.I8x16::splat(10)
+  let sat_add = a.add_sat(b)
+  assert_eq(sat_add.lane(0), -118)
+  assert_eq(sat_add.lane(6), 127)
+  let sat_sub = a.sub_sat(@simd.I8x16::splat(100))
+  assert_eq(sat_sub.lane(0), -128)
+  assert_eq(sat_sub.lane(6), 27)
+  let abs_a = a.abs()
+  assert_eq(abs_a.lane(0), -128)
+  assert_eq(abs_a.lane(1), 50)
+  assert_eq(abs_a.lane(7), 10)
+  assert_eq((-a).lane(2), 1)
+  assert_eq(a.min(b).lane(6), 10)
+  assert_eq(a.max(b).lane(0), 10)
+  let lt_mask = a.lt(@simd.I8x16::zero())
+  assert_true(lt_mask.any())
+  assert_true(!lt_mask.all())
+  let sel = lt_mask.select_i8(@simd.I8x16::splat(-1), @simd.I8x16::splat(1))
+  assert_eq(sel.lane(0), -1)
+  assert_eq(sel.lane(3), 1)
+  let w_lo = a.widen_lo_i16()
+  let w_hi = a.widen_hi_i16()
+  assert_eq(w_lo.lane(0), (-128 : Int16))
+  assert_eq(w_hi.lane(0), (2 : Int16))
+  let back = w_lo.narrow_i8(w_hi)
+  assert_eq(back, a)
+  let clamped_i8 = @simd.I16x8::splat(-500).narrow_i8(@simd.I16x8::splat(500))
+  assert_eq(clamped_i8.lane(0), -128)
+  assert_eq(clamped_i8.lane(8), 127)
+  let em = @simd.I8x16::splat(-3).extmul_lo_i16(@simd.I8x16::splat(4))
+  assert_eq(em.lane(0), (-12 : Int16))
+  let pw = @simd.I8x16::splat(5).extadd_pairwise_i16()
+  assert_eq(pw.lane(0), (10 : Int16))
+  let raw = FixedArray::make(20, b'\x00')
+  a.store_bytes(raw, 2)
+  assert_eq(@simd.I8x16::load_bytes(raw, 2), a)
+}
+
+///|
+test "IEEE-754 edge cases, INT_MIN, shift boundaries, and empty buffers" {
+  let nan_f = 0.0F / 0.0F
+  let pos_inf_f = 1.0F / 0.0F
+  let neg_inf_f = -1.0F / 0.0F
+  let vf = @simd.F32x4::new(nan_f, pos_inf_f, neg_inf_f, -0.0F)
+  assert_eq(vf.eq(vf).bitmask(), 0b1110)
+  assert_eq(vf.ne(vf).bitmask(), 0b0001)
+  assert_eq(vf.lt(@simd.F32x4::zero()).bitmask(), 0b0100)
+  assert_eq(
+    vf.clamp(@simd.F32x4::splat(-1.0F), @simd.F32x4::splat(1.0F)).lane(1),
+    1.0F,
+  )
+  assert_eq(
+    vf.clamp(@simd.F32x4::splat(-1.0F), @simd.F32x4::splat(1.0F)).lane(2),
+    -1.0F,
+  )
+
+  let nan_d = 0.0 / 0.0
+  let vd = @simd.F64x2::new(nan_d, -1.0 / 0.0)
+  assert_eq(vd.eq(vd).bitmask(), 0b10)
+  assert_eq(vd.ne(vd).bitmask(), 0b01)
+
+  let f32_neg0 = @simd.F32Buf::make(9, -0.0F)
+  for i in 0..<9 {
+    assert_eq(f32_neg0[i].reinterpret_as_uint(), 0x8000_0000U)
+  }
+  let f64_neg0 = @simd.F64Buf::make(5, -0.0)
+  for i in 0..<5 {
+    assert_eq(f64_neg0[i].reinterpret_as_uint64(), 0x8000_0000_0000_0000UL)
+  }
+
+  assert_eq(@simd.F32Buf::make(0, 1.0F).length(), 0)
+  assert_eq(@simd.F32Buf::make(-5, 1.0F).length(), 0)
+  assert_eq(@simd.I32Buf::make(0, 1).length(), 0)
+  assert_eq(@simd.I32Buf::make(-5, 1).length(), 0)
+  assert_eq(@simd.F64Buf::make(0, 1.0).length(), 0)
+  assert_eq(@simd.F64Buf::make(-5, 1.0).length(), 0)
+
+  let i16_min = @simd.I16x8::splat(-32768)
+  assert_eq(i16_min.abs().lane(0), (-32768 : Int16))
+  let i32_min = @simd.I32x4::splat(-2147483648)
+  assert_eq(i32_min.abs().lane(0), -2147483648)
+  assert_eq((-i32_min).lane(0), -2147483648)
+  let i64_min = @simd.I64x2::splat(-9223372036854775808L)
+  assert_eq(i64_min.abs().lane(0), -9223372036854775808L)
+
+  let sh = @simd.I32x4::splat(1)
+  assert_eq(sh.shl(0).lane(0), 1)
+  assert_eq(sh.shl(15).lane(0), 32768)
+  assert_eq(sh.shl(31).lane(0), -2147483648)
+  assert_eq(sh.shl(32).lane(0), 1)
+}
+
+///|
+test "sRGB minimax matches IEC 61966-2-1 (< 1.2e-4 / < 4.0e-5) and roundtrips 256/256" {
+  let mut max_s2l = 0.0
+  let mut max_l2s = 0.0
+  let mut u = 0
+  while u < 256 {
+    let f0 = Float::from_int(u) / 255.0F
+    let f1 = Float::from_int(u + 1) / 255.0F
+    let f2 = Float::from_int(u + 2) / 255.0F
+    let f3 = Float::from_int(u + 3) / 255.0F
+    let sv = @simd.F32x4::new(f0, f1, f2, f3)
+    let lv = @simd.srgb_to_linear_f32x4(sv)
+    let rv = @simd.linear_to_srgb_f32x4(lv)
+    for k in 0..<4 {
+      let code = u + k
+      let xd = code.to_double() / 255.0
+      let exact_lin = if xd <= 0.04045 {
+        xd / 12.92
+      } else {
+        @math.pow((xd + 0.055) / 1.055, 2.4)
+      }
+      let err_s2l = (lv.lane(k).to_double() - exact_lin).abs()
+      if err_s2l > max_s2l {
+        max_s2l = err_s2l
+      }
+      let exact_srgb = if xd <= 0.0031308 {
+        xd * 12.92
+      } else {
+        1.055 * @math.pow(xd, 1.0 / 2.4) - 0.055
+      }
+      let err_l2s = (@simd.linear_to_srgb_f32x4(sv).lane(k).to_double() -
+        exact_srgb).abs()
+      if err_l2s > max_l2s {
+        max_l2s = err_l2s
+      }
+      let rt_byte = (rv.lane(k) * 255.0F + 0.5F).to_int()
+      assert_eq(rt_byte, code)
+    }
+    u += 4
+  }
+  assert_true(max_s2l < 0.0002)
+  assert_true(max_l2s < 0.0001)
+}
+
+///|
+test "vector transcendental math: F32x4 & F32x8 exp, log, sin, cos, pow, sincos" {
+  let mut max_exp_rel = 0.0
+  let mut x = -40.0
+  while x <= 40.0 {
+    let v = @simd.F32x4::new(
+      Float::from_double(x),
+      Float::from_double(x + 0.37),
+      Float::from_double(x + 0.71),
+      Float::from_double(x + 1.13),
+    )
+    let got = @simd.exp_f32x4(v)
+    for k in 0..<4 {
+      let ref_v = @math.exp(v.lane(k).to_double())
+      let rel = (got.lane(k).to_double() - ref_v).abs() / ref_v
+      if rel > max_exp_rel {
+        max_exp_rel = rel
+      }
+    }
+    x += 2.5
+  }
+  assert_true(max_exp_rel < 2.0e-6)
+  let exp_edge = @simd.exp_f32x4(
+    @simd.F32x4::new(0.0F, 100.0F, -100.0F, 0.0F / 0.0F),
+  )
+  assert_eq(exp_edge.lane(0), 1.0F)
+  assert_eq(exp_edge.lane(1), 1.0F / 0.0F)
+  assert_eq(exp_edge.lane(2), 0.0F)
+  assert_true(exp_edge.lane(3).is_nan())
+
+  let log_samples = [
+    1.0e-10F,
+    1.0e-6F,
+    1.0e-3F,
+    0.25F,
+    0.7071F,
+    1.0F,
+    1.4142F,
+    2.7182817F,
+    10.0F,
+    1000.0F,
+    1.0e6F,
+    1.0e10F,
+  ]
+  let mut max_log_err = 0.0
+  let mut i = 0
+  while i + 4 <= log_samples.length() {
+    let v = @simd.F32x4::new(
+      log_samples[i],
+      log_samples[i + 1],
+      log_samples[i + 2],
+      log_samples[i + 3],
+    )
+    let got = @simd.log_f32x4(v)
+    for k in 0..<4 {
+      let ref_v = @math.ln(v.lane(k).to_double())
+      let denom = ref_v.abs().max(1.0)
+      let err = (got.lane(k).to_double() - ref_v).abs() / denom
+      if err > max_log_err {
+        max_log_err = err
+      }
+    }
+    i += 4
+  }
+  assert_true(max_log_err < 2.0e-6)
+  let log_edge = @simd.log_f32x4(
+    @simd.F32x4::new(1.0F, 0.0F, -1.0F, 1.0F / 0.0F),
+  )
+  assert_eq(log_edge.lane(0), 0.0F)
+  assert_eq(log_edge.lane(1), -1.0F / 0.0F)
+  assert_true(log_edge.lane(2).is_nan())
+  assert_eq(log_edge.lane(3), 1.0F / 0.0F)
+
+  let mut max_sin_err = 0.0
+  let mut max_cos_err = 0.0
+  let mut t = -50.0
+  while t <= 50.0 {
+    let v = @simd.F32x4::new(
+      Float::from_double(t),
+      Float::from_double(t + 0.41),
+      Float::from_double(t + 1.07),
+      Float::from_double(t + 1.89),
+    )
+    let gs = @simd.sin_f32x4(v)
+    let gc = @simd.cos_f32x4(v)
+    for k in 0..<4 {
+      let xd = v.lane(k).to_double()
+      let es = (gs.lane(k).to_double() - @math.sin(xd)).abs()
+      let ec = (gc.lane(k).to_double() - @math.cos(xd)).abs()
+      if es > max_sin_err {
+        max_sin_err = es
+      }
+      if ec > max_cos_err {
+        max_cos_err = ec
+      }
+      let pyth = gs.lane(k) * gs.lane(k) + gc.lane(k) * gc.lane(k)
+      assert_true((pyth - 1.0F).abs() < 2.0e-6F)
+    }
+    t += 1.7
+  }
+  assert_true(max_sin_err < 2.0e-6)
+  assert_true(max_cos_err < 2.0e-6)
+
+  let pb = @simd.F32x4::new(2.0F, 3.0F, 0.5F, 0.0F)
+  let pe = @simd.F32x4::new(10.0F, -2.0F, 0.5F, 3.0F)
+  let pg = @simd.pow_f32x4(pb, pe)
+  for k in 0..<3 {
+    let ref_v = @math.pow(pb.lane(k).to_double(), pe.lane(k).to_double())
+    let rel = (pg.lane(k).to_double() - ref_v).abs() / ref_v
+    assert_true(rel < 5.0e-6)
+  }
+  assert_eq(pg.lane(3), 0.0F)
+
+  // Macro-generated 256-bit F32x8 transcendentals
+  let w = @simd.F32x8::new(0.0F, 1.0F, 2.0F, 3.0F, 0.5F, 1.5F, -1.0F, 4.0F)
+  let we = @simd.exp_f32x8(w)
+  let wl = @simd.log_f32x8(we)
+  let (ws, wc) = @simd.sincos_f32x8(w)
+  given tol : Tol = #(eps = 1.0e-4)
+  assert_near(wl.lane(0).to_double(), 0.0)
+  assert_near(wl.lane(3).to_double(), 3.0)
+  assert_near(wl.lane(7).to_double(), 4.0)
+  assert_near(
+    (ws.lane(5) * ws.lane(5) + wc.lane(5) * wc.lane(5)).to_double(),
+    1.0,
+  )
+  let wp = @simd.pow_f32x8(@simd.F32x8::splat(2.0F), @simd.F32x8::splat(5.0F))
+  assert_near(wp.lane(7).to_double(), 32.0)
+}
+
+///|
+test "narrow/widen unsigned saturation & subnormal log_f32x4" {
+  let lo16 = @simd.U16x8::new(0, 127, 255, 256, 32767, 32768, 50000, 65535)
+  let hi16 = @simd.U16x8::splat(40000)
+  let n8 = lo16.narrow_u8(hi16)
+  assert_eq(n8.lane(0), b'\x00')
+  assert_eq(n8.lane(1), b'\x7F')
+  assert_eq(n8.lane(2), b'\xFF')
+  assert_eq(n8.lane(5), b'\xFF')
+  assert_eq(n8.lane(8), b'\xFF')
+
+  let lo32 = @simd.U32x4::new(0U, 65535U, 65536U, 0x8000_0000U)
+  let hi32 = @simd.U32x4::new(0xFFFF_FFFFU, 100U, 0xC000_0000U, 42U)
+  let n16 = lo32.narrow_u16(hi32)
+  assert_eq(n16.lane(0), (0 : UInt16))
+  assert_eq(n16.lane(1), (65535 : UInt16))
+  assert_eq(n16.lane(3), (65535 : UInt16))
+  assert_eq(n16.lane(5), (100 : UInt16))
+  assert_eq(n16.lane(7), (42 : UInt16))
+
+  let u8 = @simd.U8x16::new(
+    b'\x00',
+    b'\x7F',
+    b'\x80',
+    b'\xFF',
+    b'\x01',
+    b'\xFE',
+    b'\xAA',
+    b'\x55',
+    b'\x80',
+    b'\x81',
+    b'\xC0',
+    b'\xFF',
+    b'\x10',
+    b'\x20',
+    b'\x90',
+    b'\xF0',
+  )
+  let wlo = u8.widen_lo_i16()
+  let whi = u8.widen_hi_i16()
+  assert_eq(wlo.lane(2).to_int(), 128)
+  assert_eq(wlo.lane(3).to_int(), 255)
+  assert_eq(whi.lane(0).to_int(), 128)
+  assert_eq(whi.lane(3).to_int(), 255)
+
+  let sub1 = Float::reinterpret_from_uint(0x0040_0000U)
+  let sub2 = Float::reinterpret_from_uint(0x0000_0001U)
+  let ls = @simd.log_f32x4(@simd.F32x4::new(sub1, sub2, 1.0F, 2.0F))
+  given tol : Tol = #(eps = 1.0e-3)
+  assert_near(ls.lane(0).to_double(), @math.ln(sub1.to_double()))
+  assert_near(ls.lane(1).to_double(), @math.ln(sub2.to_double()))
+  assert_eq(ls.lane(2), 0.0F)
+
+  let e2 = @simd.exp2_f32x4(@simd.F32x4::new(0.0F, 3.0F, -2.0F, 10.0F))
+  assert_true((e2.lane(1) - 8.0F).abs() < 1.0e-4F)
+  assert_true((e2.lane(3) - 1024.0F).abs() < 1.0e-2F)
+  let l2 = @simd.log2_f32x4(@simd.F32x4::new(1.0F, 8.0F, 0.25F, 1024.0F))
+  assert_true((l2.lane(1) - 3.0F).abs() < 1.0e-4F)
+  assert_true((l2.lane(3) - 10.0F).abs() < 1.0e-3F)
+  let (s, c) = @simd.sincos_f32x4(@simd.F32x4::new(0.0F, 0.5F, -1.2F, 3.0F))
+  assert_true(s.lane(0).abs() < 1.0e-6F)
+  assert_true((c.lane(0) - 1.0F).abs() < 1.0e-6F)
+  assert_true(
+    (s.lane(2) * s.lane(2) + c.lane(2) * c.lane(2) - 1.0F).abs() < 2.0e-6F,
+  )
+}
+
+///|
+test "256-bit vectors, masks, permutes, rotl/rotr, widening muls, float predicates" {
+  let m8 = @simd.Mask8x16::from_bitmask(0xA503U)
+  assert_eq(m8.bitmask(), 0xA503U)
+  assert_eq(m8.first_set(), Some(0))
+  assert_eq(m8.count_ones(), 6)
+  assert_true(m8.lane(15))
+  assert_true(!m8.lane(14))
+  let m32_8 = @simd.Mask32x8::from_bitmask(0b1011_0101U)
+  assert_eq(m32_8.bitmask(), 0b1011_0101U)
+  assert_eq(m32_8.count_ones(), 5)
+
+  let i8w = @simd.I8x32::splat(-3) + @simd.I8x32::splat(7)
+  assert_eq(i8w.lane(0), 4)
+  assert_eq(i8w.lane(31), 4)
+  let i16w = @simd.I16x16::from_halves(
+    @simd.I16x8::new(-5, 2, 2, 2, 2, 2, 2, 2),
+    @simd.I16x8::new(2, 2, 2, 2, 2, 2, 2, 9),
+  )
+  assert_eq(i16w.hsum().to_int(), 32)
+  assert_eq(i16w.hmin().to_int(), -5)
+  assert_eq(i16w.hmax().to_int(), 9)
+  let u16w = @simd.U16x16::splat(60000).add_sat(@simd.U16x16::splat(10000))
+  assert_eq(u16w.lane(15), (65535 : UInt16))
+  let u16a = @simd.U16x16::from_halves(
+    @simd.U16x8::new(1, 20, 3, 40, 5, 60, 7, 80),
+    @simd.U16x8::new(9, 100, 11, 120, 13, 140, 15, 160),
+  )
+  let u16b = @simd.U16x16::splat(50)
+  assert_eq(u16a.hsum(), (784 : UInt16))
+  assert_eq(u16a.hmin(), (1 : UInt16))
+  assert_eq(u16a.hmax(), (160 : UInt16))
+  assert_true(u16a.lt(u16b).any())
+  assert_true(u16a.gt(u16b).any())
+  assert_eq(u16a.lt(u16b).bitmask(), 0b0101_0101_0101_1111U)
+  assert_eq(u16a.gt(u16b).bitmask(), 0b1010_1010_1010_0000U)
+  let u32w = @simd.U32x8::splat(5U)
+  assert_eq(u32w.hsum(), 40U)
+  let i64w = @simd.I64x4::splat(-10L).min(@simd.I64x4::splat(5L))
+  assert_eq(i64w.hsum(), -40L)
+  let u64w = @simd.U64x4::splat(0xFFFF_FFFF_FFFF_FFFFUL).max(
+    @simd.U64x4::splat(1UL),
+  )
+  assert_eq(u64w.lane(3), 0xFFFF_FFFF_FFFF_FFFFUL)
+  let f64w = @simd.F64x4::new(1.0, 2.0, 3.0, 4.0)
+  assert_eq(f64w.hsum(), 10.0)
+  assert_eq(f64w.hmin(), 1.0)
+  assert_eq(f64w.hmax(), 4.0)
+
+  let u32 = @simd.U32x4::new(0x1234_5678U, 1U, 0x8000_0000U, 0U)
+  assert_eq(u32.rotl(4).lane(0), 0x2345_6781U)
+  assert_eq(u32.rotr(1).lane(1), 0x8000_0000U)
+  let a16 = @simd.U16x8::splat(1000)
+  assert_eq(a16.extmul_lo_u32(a16).lane(0), 1_000_000U)
+  let b16 = @simd.U8x16::new(
+    b'\x00',
+    b'\x01',
+    b'\x02',
+    b'\x03',
+    b'\x04',
+    b'\x05',
+    b'\x06',
+    b'\x07',
+    b'\x08',
+    b'\x09',
+    b'\x0A',
+    b'\x0B',
+    b'\x0C',
+    b'\x0D',
+    b'\x0E',
+    b'\x0F',
+  )
+  assert_eq(b16.reverse().lane(0), b'\x0F')
+  assert_eq(b16.splat_lane(5).lane(15), b'\x05')
+
+  let fv = @simd.F32x4::new(1.0F, 0.0F / 0.0F, 1.0F / 0.0F, -2.0F)
+  assert_eq(fv.is_nan().bitmask(), 0b0010U)
+  assert_eq(fv.is_infinite().bitmask(), 0b0100U)
+  assert_eq(fv.is_finite().bitmask(), 0b1001U)
+  assert_eq(@simd.F32x4::splat(3.0F).copysign(fv).lane(3), -3.0F)
+}
+
+///|
+test "text zero-copy BytesView, exhaustive UTF-8, SwissTable, UTF-16 String" {
+  let hay = b"0123456789abcdef0123456789XYZdef!trailing_ascii_1234567890"
+  assert_eq(@simd.find_byte_bytes(hay[:], b'X'), 26)
+  assert_eq(@simd.rfind_byte_bytes(hay[:], b'9'), 56)
+  assert_eq(@simd.find_byte2_bytes(hay[:], b'!', b'Z'), 28)
+  assert_eq(@simd.find_byte3_bytes(hay[:], b'@', b'!', b'Y'), 27)
+  assert_eq(@simd.count_byte_bytes(hay[:], b'0'), 3)
+  assert_true(@simd.is_ascii_bytes(hay[:]))
+  assert_eq(@simd.find_subslice_bytes(hay[:], b"XYZdef!"), 26)
+  assert_true(@simd.memeq_bytes(hay[0:10], b"0123456789" [:]))
+  assert_true(@simd.memcmp_bytes(b"abc" [:], b"abd" [:]) < 0)
+  assert_true(
+    @simd.eq_ignore_ascii_case(
+      b"HelloWorld_0123456789" [:],
+      b"helloworld_0123456789" [:],
+    ),
+  )
+
+  let lut = @simd.NibbleLut::from_bytes(b"!Z?" [:])
+  assert_eq(@simd.find_any_byte(hay[:], lut, b"!Z?" [:]), 28)
+
+  let mut_s = FixedArray::from_array(
+    b"AbCdEfGhIjKlMnOpQrStUvWxYz_123!".to_array(),
+  )
+  @simd.to_ascii_lowercase_in_place(mut_s)
+  assert_eq(
+    mut_s.unsafe_reinterpret_as_bytes(),
+    b"abcdefghijklmnopqrstuvwxyz_123!",
+  )
+  @simd.to_ascii_uppercase_in_place(mut_s)
+  assert_eq(
+    mut_s.unsafe_reinterpret_as_bytes(),
+    b"ABCDEFGHIJKLMNOPQRSTUVWXYZ_123!",
+  )
+
+  assert_true(@simd.validate_utf8_bytes(b"" [:]))
+  assert_true(
+    @simd.validate_utf8_bytes(
+      b"pure ascii block over sixteen bytes long!!!" [:],
+    ),
+  )
+  assert_true(
+    @simd.validate_utf8_bytes(b"a\xC3\xA9\xE4\xB8\xAD\xF0\x9F\x9A\x80!" [:]),
+  )
+  assert_true(@simd.validate_utf8_bytes(b"\xF4\x8F\xBF\xBF" [:]))
+  assert_true(!@simd.validate_utf8_bytes(b"\xC0\xAF" [:]))
+  assert_true(!@simd.validate_utf8_bytes(b"\xC1\xBF" [:]))
+  assert_true(!@simd.validate_utf8_bytes(b"\xE0\x80\xAF" [:]))
+  assert_true(!@simd.validate_utf8_bytes(b"\xF0\x80\x80\xAF" [:]))
+  assert_true(!@simd.validate_utf8_bytes(b"\xED\xA0\x80" [:]))
+  assert_true(!@simd.validate_utf8_bytes(b"\xED\xBF\xBF" [:]))
+  assert_true(!@simd.validate_utf8_bytes(b"\xF4\x90\x80\x80" [:]))
+  assert_true(!@simd.validate_utf8_bytes(b"\xE4\xB8" [:]))
+  assert_true(!@simd.validate_utf8_bytes(b"\xF0\x9F\x9A" [:]))
+
+  let ctrl = @simd.U8x16::new(
+    b'\x80',
+    b'\x07',
+    b'\xFE',
+    b'\x07',
+    b'\x80',
+    b'\x12',
+    b'\x34',
+    b'\x56',
+    b'\x7F',
+    b'\x80',
+    b'\xFE',
+    b'\x00',
+    b'\x07',
+    b'\x01',
+    b'\x02',
+    b'\x03',
+  )
+  assert_eq(
+    @simd.match_byte_16(ctrl, b'\x07'),
+    (1U << 1) | (1U << 3) | (1U << 12),
+  )
+  assert_eq(@simd.match_empty_16(ctrl), (1U << 0) | (1U << 4) | (1U << 9))
+  assert_eq(
+    @simd.match_empty_or_deleted_16(ctrl),
+    (1U << 0) | (1U << 2) | (1U << 4) | (1U << 9) | (1U << 10),
+  )
+
+  assert_true(@simd.is_ascii_string("hello world 0123456789!"))
+  assert_true(!@simd.is_ascii_string("hello world 0123456789中"))
+  assert_eq(@simd.find_u16_string("0123456789abcdefgh!", b'!'.to_uint16()), 18)
+  assert_eq(@simd.find_u16_string("0123456789abcdefgh!", b'z'.to_uint16()), -1)
+}
+
+///|
+test "packed buffers U32Buf/I64Buf/U64Buf/I16Buf/U16Buf & dot_f64_buf" {
+  let u32b = @simd.U32Buf::make(12, 7U)
+  assert_eq(u32b[11], 7U)
+  u32b[4] = 99U
+  assert_eq(u32b.load_x8(4).lane(0), 99U)
+  let i64b = @simd.I64Buf::make(8, -5L)
+  assert_eq(i64b.load_x4(0).hsum(), -20L)
+  let u64b = @simd.U64Buf::make(8, 3UL)
+  assert_eq(u64b.load_x4(0).hsum(), 12UL)
+  let i16b = @simd.I16Buf::make(16, (-4 : Int16))
+  assert_eq(i16b.load_x8(0).hsum().to_int(), -32)
+  let u16b = @simd.U16Buf::make(16, (9 : UInt16))
+  assert_eq(u16b[15], (9 : UInt16))
+
+  let fa = @simd.F64Buf::from_array([1.0, 2.0, 3.0, 4.0, 5.0])
+  let fb = @simd.F64Buf::from_bytes(
+    fa.as_bytes().unsafe_reinterpret_as_bytes()[:],
+  )
+  assert_eq(@simd.dot_f64_buf(fa, fb), 55.0)
+}

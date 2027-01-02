@@ -1,0 +1,37 @@
+///|
+/// Strongly typed 2-lane 64-bit float vector backed by `V128`.
+#@simd_gen.vec128(
+  lane="Double",
+  lanes=2,
+  prefix="f64x2",
+  kind="f",
+  mask="Mask64x2",
+  array_io=true,
+  bytes_view=true,
+  arith="add,sub,mul,div,neg",
+  ops="abs,sqrt,ceil,floor,trunc,round_even,min,max,pmin,pmax,clamp,mul_add,mul_sub_from,mul_sub,lerp,recip,rsqrt,hmin,hmax,hsum,dot",
+  float_bits="U64x2:0x8000_0000_0000_0000UL:0x7FF0_0000_0000_0000UL:0x7FFF_FFFF_FFFF_FFFFUL",
+  masked="select_f64",
+)
+#valtype
+struct F64x2 {
+  raw : V128
+}
+
+///|
+/// Saturating truncation of `F64x2` into the low 2 lanes of `I32x4` (zeroing lanes `[2, 3]`).
+pub fn F64x2::trunc_sat_i32_zero(self : F64x2) -> I32x4 {
+  { raw: @core_simd.i32x4_trunc_sat_f64x2_s_zero(self.raw), }
+}
+
+///|
+/// Saturating truncation of `F64x2` into the low 2 lanes of `U32x4` (zeroing lanes `[2, 3]`).
+pub fn F64x2::trunc_sat_u32_zero(self : F64x2) -> U32x4 {
+  { raw: @core_simd.i32x4_trunc_sat_f64x2_u_zero(self.raw), }
+}
+
+///|
+/// Demotes `F64x2` into the low 2 lanes of `F32x4` (zeroing lanes `[2, 3]`).
+pub fn F64x2::demote_f32_zero(self : F64x2) -> F32x4 {
+  { raw: @core_simd.f32x4_demote_f64x2_zero(self.raw), }
+}

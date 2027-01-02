@@ -1,0 +1,5 @@
+mbt_compat = "strict"
+
+uses {
+  "./internal/macros" @simd_gen,
+}

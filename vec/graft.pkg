@@ -1,0 +1,7 @@
+// Graft-only public API: Match Types, const-generic Vec[T, N], FromStruct, NamedTuples, and #graft.monomorph.
+mbt_compat = "off"
+
+uses {
+  "graft-contrib/simd",
+  "graft-lang/std/tuple",
+}

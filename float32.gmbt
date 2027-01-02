@@ -1,0 +1,63 @@
+///|
+/// Strongly typed 4-lane 32-bit float vector backed by `V128`.
+#@simd_gen.vec128(
+  lane="Float",
+  lanes=4,
+  prefix="f32x4",
+  kind="f",
+  mask="Mask32x4",
+  array_io=true,
+  bytes_view=true,
+  arith="add,sub,mul,div,neg",
+  ops="abs,sqrt,ceil,floor,trunc,round_even,min,max,pmin,pmax,clamp,mul_add,mul_sub_from,mul_sub,lerp,recip,rsqrt,hmin,hmax,hsum,dot",
+  float_bits="U32x4:0x8000_0000U:0x7F80_0000U:0x7FFF_FFFFU",
+  masked="select_f32",
+)
+#valtype
+struct F32x4 {
+  raw : V128
+}
+
+///|
+/// Saturating truncation of `F32x4` lanes into signed `I32x4`.
+pub fn F32x4::trunc_sat_i32(self : F32x4) -> I32x4 {
+  { raw: @core_simd.i32x4_trunc_sat_f32x4_s(self.raw), }
+}
+
+///|
+/// Saturating truncation of `F32x4` lanes into unsigned `U32x4`.
+pub fn F32x4::trunc_sat_u32(self : F32x4) -> U32x4 {
+  { raw: @core_simd.i32x4_trunc_sat_f32x4_u(self.raw), }
+}
+
+///|
+/// Promotes the low 2 float lanes `[0, 1]` to `F64x2`.
+pub fn F32x4::to_f64_lo(self : F32x4) -> F64x2 {
+  { raw: @core_simd.f64x2_promote_low_f32x4(self.raw), }
+}
+
+///|
+/// Promotes the high 2 float lanes `[2, 3]` to `F64x2`.
+pub fn F32x4::to_f64_hi(self : F32x4) -> F64x2 {
+  let hi = @core_simd.i8x16_shuffle(
+    self.raw,
+    self.raw,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+  )
+  { raw: @core_simd.f64x2_promote_low_f32x4(hi), }
+}

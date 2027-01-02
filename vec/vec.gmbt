@@ -1,0 +1,609 @@
+///|
+/// Compile-time lane counts across all 128-bit and dual-`V128` 256-bit SIMD vectors.
+pub const F32X4_LANES : Int32 = 4
+
+///|
+pub const F32X8_LANES : Int32 = 8
+
+///|
+pub const F64X2_LANES : Int32 = 2
+
+///|
+pub const F64X4_LANES : Int32 = 4
+
+///|
+pub const I8X16_LANES : Int32 = 16
+
+///|
+pub const I8X32_LANES : Int32 = 32
+
+///|
+pub const U8X16_LANES : Int32 = 16
+
+///|
+pub const U8X32_LANES : Int32 = 32
+
+///|
+pub const I16X8_LANES : Int32 = 8
+
+///|
+pub const I16X16_LANES : Int32 = 16
+
+///|
+pub const U16X8_LANES : Int32 = 8
+
+///|
+pub const U16X16_LANES : Int32 = 16
+
+///|
+pub const I32X4_LANES : Int32 = 4
+
+///|
+pub const I32X8_LANES : Int32 = 8
+
+///|
+pub const U32X4_LANES : Int32 = 4
+
+///|
+pub const U32X8_LANES : Int32 = 8
+
+///|
+pub const I64X2_LANES : Int32 = 2
+
+///|
+pub const I64X4_LANES : Int32 = 4
+
+///|
+pub const U64X2_LANES : Int32 = 2
+
+///|
+pub const U64X4_LANES : Int32 = 4
+
+///|
+/// Compile-time Match Type mapping any SIMD vector type `V` to its scalar lane type.
+pub type LaneOf[V] = match V {
+  @simd.F32x4 => Float
+  @simd.F32x8 => Float
+  @simd.F64x2 => Double
+  @simd.F64x4 => Double
+  @simd.I8x16 => Int32
+  @simd.I8x32 => Int32
+  @simd.U8x16 => Byte
+  @simd.U8x32 => Byte
+  @simd.I16x8 => Int16
+  @simd.I16x16 => Int16
+  @simd.U16x8 => UInt16
+  @simd.U16x16 => UInt16
+  @simd.I32x4 => Int32
+  @simd.I32x8 => Int32
+  @simd.U32x4 => UInt32
+  @simd.U32x8 => UInt32
+  @simd.I64x2 => Int64
+  @simd.I64x4 => Int64
+  @simd.U64x2 => UInt64
+  @simd.U64x4 => UInt64
+  Other => CompileError["simd/vec: unsupported vector type for LaneOf: ", Other]
+}
+
+///|
+/// Compile-time Match Type mapping any SIMD vector type `V` to its typed lane mask.
+pub type MaskOf[V] = match V {
+  @simd.F32x4 => @simd.Mask32x4
+  @simd.F32x8 => @simd.Mask32x8
+  @simd.F64x2 => @simd.Mask64x2
+  @simd.F64x4 => @simd.Mask64x4
+  @simd.I8x16 => @simd.Mask8x16
+  @simd.I8x32 => @simd.Mask8x32
+  @simd.U8x16 => @simd.Mask8x16
+  @simd.U8x32 => @simd.Mask8x32
+  @simd.I16x8 => @simd.Mask16x8
+  @simd.I16x16 => @simd.Mask16x16
+  @simd.U16x8 => @simd.Mask16x8
+  @simd.U16x16 => @simd.Mask16x16
+  @simd.I32x4 => @simd.Mask32x4
+  @simd.I32x8 => @simd.Mask32x8
+  @simd.U32x4 => @simd.Mask32x4
+  @simd.U32x8 => @simd.Mask32x8
+  @simd.I64x2 => @simd.Mask64x2
+  @simd.I64x4 => @simd.Mask64x4
+  @simd.U64x2 => @simd.Mask64x2
+  @simd.U64x4 => @simd.Mask64x4
+  Other => CompileError["simd/vec: unsupported vector type for MaskOf: ", Other]
+}
+
+///|
+/// Compile-time lane count for any SIMD vector type `V`, lowered via
+/// `#graft.monomorph` directly to a constant with zero dictionary overhead.
+#graft.monomorph
+pub fn[V] lane_count() -> Int32 {
+  #inline match V {
+    @simd.F32x4 => 4
+    @simd.F32x8 => 8
+    @simd.F64x2 => 2
+    @simd.F64x4 => 4
+    @simd.I8x16 => 16
+    @simd.I8x32 => 32
+    @simd.U8x16 => 16
+    @simd.U8x32 => 32
+    @simd.I16x8 => 8
+    @simd.I16x16 => 16
+    @simd.U16x8 => 8
+    @simd.U16x16 => 16
+    @simd.I32x4 => 4
+    @simd.I32x8 => 8
+    @simd.U32x4 => 4
+    @simd.U32x8 => 8
+    @simd.I64x2 => 2
+    @simd.I64x4 => 4
+    @simd.U64x2 => 2
+    @simd.U64x4 => 4
+    _ => @graft.compile_error!("simd/vec::lane_count: unsupported vector type")
+  }
+}
+
+///|
+/// Constructs an all-zeros vector for any SIMD vector type `V`.
+#graft.monomorph
+pub fn[V] zero_vec() -> V {
+  #inline match V {
+    @simd.F32x4 => @simd.F32x4::zero()
+    @simd.F32x8 => @simd.F32x8::zero()
+    @simd.F64x2 => @simd.F64x2::zero()
+    @simd.F64x4 => @simd.F64x4::zero()
+    @simd.I8x16 => @simd.I8x16::zero()
+    @simd.I8x32 => @simd.I8x32::zero()
+    @simd.U8x16 => @simd.U8x16::zero()
+    @simd.U8x32 => @simd.U8x32::zero()
+    @simd.I16x8 => @simd.I16x8::zero()
+    @simd.I16x16 => @simd.I16x16::zero()
+    @simd.U16x8 => @simd.U16x8::zero()
+    @simd.U16x16 => @simd.U16x16::zero()
+    @simd.I32x4 => @simd.I32x4::zero()
+    @simd.I32x8 => @simd.I32x8::zero()
+    @simd.U32x4 => @simd.U32x4::zero()
+    @simd.U32x8 => @simd.U32x8::zero()
+    @simd.I64x2 => @simd.I64x2::zero()
+    @simd.I64x4 => @simd.I64x4::zero()
+    @simd.U64x2 => @simd.U64x2::zero()
+    @simd.U64x4 => @simd.U64x4::zero()
+    _ => @graft.compile_error!("simd/vec::zero_vec: unsupported vector type")
+  }
+}
+
+///|
+/// Broadcasts scalar `x : LaneOf[V]` across all lanes of vector type `V`.
+#graft.monomorph
+pub fn[V] splat_vec(x : LaneOf[V]) -> V {
+  #inline match V {
+    @simd.F32x4 => @simd.F32x4::splat(x)
+    @simd.F32x8 => @simd.F32x8::splat(x)
+    @simd.F64x2 => @simd.F64x2::splat(x)
+    @simd.F64x4 => @simd.F64x4::splat(x)
+    @simd.I8x16 => @simd.I8x16::splat(x)
+    @simd.I8x32 => @simd.I8x32::splat(x)
+    @simd.U8x16 => @simd.U8x16::splat(x)
+    @simd.U8x32 => @simd.U8x32::splat(x)
+    @simd.I16x8 => @simd.I16x8::splat(x)
+    @simd.I16x16 => @simd.I16x16::splat(x)
+    @simd.U16x8 => @simd.U16x8::splat(x)
+    @simd.U16x16 => @simd.U16x16::splat(x)
+    @simd.I32x4 => @simd.I32x4::splat(x)
+    @simd.I32x8 => @simd.I32x8::splat(x)
+    @simd.U32x4 => @simd.U32x4::splat(x)
+    @simd.U32x8 => @simd.U32x8::splat(x)
+    @simd.I64x2 => @simd.I64x2::splat(x)
+    @simd.I64x4 => @simd.I64x4::splat(x)
+    @simd.U64x2 => @simd.U64x2::splat(x)
+    @simd.U64x4 => @simd.U64x4::splat(x)
+    _ => @graft.compile_error!("simd/vec::splat_vec: unsupported vector type")
+  }
+}
+
+///|
+/// Horizontal sum across any numeric SIMD vector with `hsum()`.
+#graft.monomorph
+pub fn[V] hsum_vec(v : V) -> LaneOf[V] {
+  #inline match V {
+    @simd.F32x4 => v.hsum()
+    @simd.F32x8 => v.hsum()
+    @simd.F64x2 => v.hsum()
+    @simd.F64x4 => v.hsum()
+    @simd.I16x8 => v.hsum()
+    @simd.I16x16 => v.hsum()
+    @simd.U16x8 => v.hsum()
+    @simd.U16x16 => v.hsum()
+    @simd.I32x4 => v.hsum()
+    @simd.I32x8 => v.hsum()
+    @simd.U32x4 => v.hsum()
+    @simd.U32x8 => v.hsum()
+    @simd.I64x2 => v.hsum()
+    @simd.I64x4 => v.hsum()
+    @simd.U64x2 => v.hsum()
+    @simd.U64x4 => v.hsum()
+    _ => @graft.compile_error!("simd/vec::hsum_vec: unsupported vector type")
+  }
+}
+
+///|
+/// Horizontal minimum across SIMD vector types exposing `hmin()`.
+#graft.monomorph
+pub fn[V] hmin_vec(v : V) -> LaneOf[V] {
+  #inline match V {
+    @simd.F32x4 => v.hmin()
+    @simd.F32x8 => v.hmin()
+    @simd.F64x2 => v.hmin()
+    @simd.F64x4 => v.hmin()
+    @simd.I16x8 => v.hmin()
+    @simd.I16x16 => v.hmin()
+    @simd.U16x8 => v.hmin()
+    @simd.U16x16 => v.hmin()
+    @simd.I32x4 => v.hmin()
+    @simd.I32x8 => v.hmin()
+    @simd.U32x4 => v.hmin()
+    @simd.U32x8 => v.hmin()
+    _ => @graft.compile_error!("simd/vec::hmin_vec: unsupported vector type")
+  }
+}
+
+///|
+/// Horizontal maximum across SIMD vector types exposing `hmax()`.
+#graft.monomorph
+pub fn[V] hmax_vec(v : V) -> LaneOf[V] {
+  #inline match V {
+    @simd.F32x4 => v.hmax()
+    @simd.F32x8 => v.hmax()
+    @simd.F64x2 => v.hmax()
+    @simd.F64x4 => v.hmax()
+    @simd.I16x8 => v.hmax()
+    @simd.I16x16 => v.hmax()
+    @simd.U16x8 => v.hmax()
+    @simd.U16x16 => v.hmax()
+    @simd.I32x4 => v.hmax()
+    @simd.I32x8 => v.hmax()
+    @simd.U32x4 => v.hmax()
+    @simd.U32x8 => v.hmax()
+    _ => @graft.compile_error!("simd/vec::hmax_vec: unsupported vector type")
+  }
+}
+
+///|
+/// Computes the horizontal dot product `(a * b).hsum()` across numeric SIMD
+/// vectors, monomorphized with zero dictionary overhead.
+#graft.monomorph
+pub fn[V] dot_vec(a : V, b : V) -> LaneOf[V] {
+  #inline match V {
+    @simd.F32x4 => a.dot(b)
+    @simd.F32x8 => a.dot(b)
+    @simd.F64x2 => a.dot(b)
+    @simd.F64x4 => a.dot(b)
+    @simd.I16x8 => (a * b).hsum()
+    @simd.I16x16 => (a * b).hsum()
+    @simd.U16x8 => (a * b).hsum()
+    @simd.U16x16 => (a * b).hsum()
+    @simd.I32x4 => (a * b).hsum()
+    @simd.I32x8 => (a * b).hsum()
+    @simd.U32x4 => (a * b).hsum()
+    @simd.U32x8 => (a * b).hsum()
+    @simd.I64x2 => (a * b).hsum()
+    @simd.I64x4 => (a * b).hsum()
+    @simd.U64x2 => (a * b).hsum()
+    @simd.U64x4 => (a * b).hsum()
+    _ => @graft.compile_error!("simd/vec::dot_vec: unsupported vector type")
+  }
+}
+
+///|
+/// Computes `(a + b).hsum()` across numeric SIMD vectors with zero dictionary
+/// overhead.
+#graft.monomorph
+pub fn[V] sum_pair_vec(a : V, b : V) -> LaneOf[V] {
+  #inline match V {
+    @simd.F32x4 => (a + b).hsum()
+    @simd.F32x8 => (a + b).hsum()
+    @simd.F64x2 => (a + b).hsum()
+    @simd.F64x4 => (a + b).hsum()
+    @simd.I16x8 => (a + b).hsum()
+    @simd.I16x16 => (a + b).hsum()
+    @simd.U16x8 => (a + b).hsum()
+    @simd.U16x16 => (a + b).hsum()
+    @simd.I32x4 => (a + b).hsum()
+    @simd.I32x8 => (a + b).hsum()
+    @simd.U32x4 => (a + b).hsum()
+    @simd.U32x8 => (a + b).hsum()
+    @simd.I64x2 => (a + b).hsum()
+    @simd.I64x4 => (a + b).hsum()
+    @simd.U64x2 => (a + b).hsum()
+    @simd.U64x4 => (a + b).hsum()
+    _ =>
+      @graft.compile_error!("simd/vec::sum_pair_vec: unsupported vector type")
+  }
+}
+
+///|
+/// Branchless vector clamp `min(max(v, lo), hi)` monomorphized across all 20
+/// core SIMD vector types with zero dictionary overhead.
+#graft.monomorph
+pub fn[V] clamp_vec(v : V, lo : V, hi : V) -> V {
+  #inline match V {
+    @simd.F32x4 => v.clamp(lo, hi)
+    @simd.F32x8 => v.clamp(lo, hi)
+    @simd.F64x2 => v.max(lo).min(hi)
+    @simd.F64x4 => v.max(lo).min(hi)
+    @simd.I8x16 => v.max(lo).min(hi)
+    @simd.I8x32 => v.max(lo).min(hi)
+    @simd.U8x16 => v.max(lo).min(hi)
+    @simd.U8x32 => v.max(lo).min(hi)
+    @simd.I16x8 => v.max(lo).min(hi)
+    @simd.I16x16 => v.max(lo).min(hi)
+    @simd.U16x8 => v.max(lo).min(hi)
+    @simd.U16x16 => v.max(lo).min(hi)
+    @simd.I32x4 => v.max(lo).min(hi)
+    @simd.I32x8 => v.max(lo).min(hi)
+    @simd.U32x4 => v.max(lo).min(hi)
+    @simd.U32x8 => v.max(lo).min(hi)
+    @simd.I64x2 => v.max(lo).min(hi)
+    @simd.I64x4 => v.max(lo).min(hi)
+    @simd.U64x2 => v.max(lo).min(hi)
+    @simd.U64x4 => v.max(lo).min(hi)
+    _ => @graft.compile_error!("simd/vec::clamp_vec: unsupported vector type")
+  }
+}
+
+///|
+/// Fused multiply-add followed by horizontal sum: `fma(a, b, acc).hsum()`,
+/// monomorphized across `F32x4`, `F32x8`, `F64x2`, and `F64x4`.
+#graft.monomorph
+pub fn[V] fma_reduce(a : V, b : V, acc : V) -> LaneOf[V] {
+  #inline match V {
+    @simd.F32x4 => a.mul_add(b, acc).hsum()
+    @simd.F32x8 => a.mul_add(b, acc).hsum()
+    @simd.F64x2 => a.mul_add(b, acc).hsum()
+    @simd.F64x4 => a.mul_add(b, acc).hsum()
+    _ =>
+      @graft.compile_error!("simd/vec::fma_reduce: requires float SIMD vector")
+  }
+}
+
+///|
+/// Lane-wise equality comparison returning `MaskOf[V]` for any SIMD vector type.
+#graft.monomorph
+pub fn[V] eq_vec(a : V, b : V) -> MaskOf[V] {
+  #inline match V {
+    @simd.F32x4 => a.eq(b)
+    @simd.F32x8 => a.eq(b)
+    @simd.F64x2 => a.eq(b)
+    @simd.F64x4 => a.eq(b)
+    @simd.I8x16 => a.eq(b)
+    @simd.I8x32 => a.eq(b)
+    @simd.U8x16 => a.eq(b)
+    @simd.U8x32 => a.eq(b)
+    @simd.I16x8 => a.eq(b)
+    @simd.I16x16 => a.eq(b)
+    @simd.U16x8 => a.eq(b)
+    @simd.U16x16 => a.eq(b)
+    @simd.I32x4 => a.eq(b)
+    @simd.I32x8 => a.eq(b)
+    @simd.U32x4 => a.eq(b)
+    @simd.U32x8 => a.eq(b)
+    @simd.I64x2 => a.eq(b)
+    @simd.I64x4 => a.eq(b)
+    @simd.U64x2 => a.eq(b)
+    @simd.U64x4 => a.eq(b)
+    _ => @graft.compile_error!("simd/vec::eq_vec: unsupported vector type")
+  }
+}
+
+///|
+/// Lane-wise less-than comparison returning `MaskOf[V]`.
+#graft.monomorph
+pub fn[V] lt_vec(a : V, b : V) -> MaskOf[V] {
+  #inline match V {
+    @simd.F32x4 => a.lt(b)
+    @simd.F32x8 => a.lt(b)
+    @simd.F64x2 => a.lt(b)
+    @simd.F64x4 => a.lt(b)
+    @simd.I8x16 => a.lt(b)
+    @simd.I8x32 => a.lt(b)
+    @simd.U8x16 => a.lt(b)
+    @simd.U8x32 => a.lt(b)
+    @simd.I16x8 => a.lt(b)
+    @simd.I16x16 => a.lt(b)
+    @simd.U16x8 => a.lt(b)
+    @simd.U16x16 => a.lt(b)
+    @simd.I32x4 => a.lt(b)
+    @simd.I32x8 => a.lt(b)
+    @simd.U32x4 => a.lt(b)
+    @simd.U32x8 => a.lt(b)
+    @simd.I64x2 => a.lt(b)
+    @simd.I64x4 => a.lt(b)
+    @simd.U64x2 => a.lt(b)
+    @simd.U64x4 => a.lt(b)
+    _ => @graft.compile_error!("simd/vec::lt_vec: unsupported vector type")
+  }
+}
+
+///|
+/// Branchless lane-wise selection `mask ? if_true : if_false` across all 20
+/// SIMD vector types using `MaskOf[V]`.
+#graft.monomorph
+pub fn[V] select_vec(mask : MaskOf[V], if_true : V, if_false : V) -> V {
+  #inline match V {
+    @simd.F32x4 => mask.select_f32(if_true, if_false)
+    @simd.F32x8 => @simd.F32x8::blend(mask, if_true, if_false)
+    @simd.F64x2 => mask.select_f64(if_true, if_false)
+    @simd.F64x4 => @simd.F64x4::blend(mask, if_true, if_false)
+    @simd.I8x16 => mask.select_i8(if_true, if_false)
+    @simd.I8x32 => @simd.I8x32::blend(mask, if_true, if_false)
+    @simd.U8x16 => mask.select_u8(if_true, if_false)
+    @simd.U8x32 => @simd.U8x32::blend(mask, if_true, if_false)
+    @simd.I16x8 => mask.select_i16(if_true, if_false)
+    @simd.I16x16 => @simd.I16x16::blend(mask, if_true, if_false)
+    @simd.U16x8 => mask.select_u16(if_true, if_false)
+    @simd.U16x16 => @simd.U16x16::blend(mask, if_true, if_false)
+    @simd.I32x4 => mask.select_i32(if_true, if_false)
+    @simd.I32x8 => @simd.I32x8::blend(mask, if_true, if_false)
+    @simd.U32x4 => mask.select_u32(if_true, if_false)
+    @simd.U32x8 => @simd.U32x8::blend(mask, if_true, if_false)
+    @simd.I64x2 => mask.select_i64(if_true, if_false)
+    @simd.I64x4 => @simd.I64x4::blend(mask, if_true, if_false)
+    @simd.U64x2 => mask.select_u64(if_true, if_false)
+    @simd.U64x4 => @simd.U64x4::blend(mask, if_true, if_false)
+    _ => @graft.compile_error!("simd/vec::select_vec: unsupported vector type")
+  }
+}
+
+///|
+/// Branchless saturating addition across `U8x16` / `U8x32` with zero
+/// dictionary overhead.
+#graft.monomorph
+pub fn[V] add_sat_byte_vec(a : V, b : V) -> V {
+  #inline match V {
+    @simd.U8x16 => a.add_sat(b)
+    @simd.U8x32 => a.add_sat(b)
+    _ =>
+      @graft.compile_error!(
+        "simd/vec::add_sat_byte_vec: requires U8x16 or U8x32",
+      )
+  }
+}
+
+///|
+/// Branchless saturating subtraction across `U8x16` / `U8x32` with zero
+/// dictionary overhead.
+#graft.monomorph
+pub fn[V] sub_sat_byte_vec(a : V, b : V) -> V {
+  #inline match V {
+    @simd.U8x16 => a.sub_sat(b)
+    @simd.U8x32 => a.sub_sat(b)
+    _ =>
+      @graft.compile_error!(
+        "simd/vec::sub_sat_byte_vec: requires U8x16 or U8x32",
+      )
+  }
+}
+
+///|
+/// Branchless byte clamp `min(max(v, lo), hi)` across `U8x16` / `U8x32`.
+#graft.monomorph
+pub fn[V] clamp_byte_vec(v : V, lo : V, hi : V) -> V {
+  #inline match V {
+    @simd.U8x16 => v.max(lo).min(hi)
+    @simd.U8x32 => v.max(lo).min(hi)
+    _ =>
+      @graft.compile_error!("simd/vec::clamp_byte_vec: requires U8x16 or U8x32")
+  }
+}
+
+///|
+/// Exact widening horizontal byte sum (`UInt32`) across `U8x16` / `U8x32`.
+#graft.monomorph
+pub fn[V] hsum_byte_vec(v : V) -> UInt32 {
+  #inline match V {
+    @simd.U8x16 => v.extadd_pairwise_u16().extadd_pairwise_u32().hsum()
+    @simd.U8x32 =>
+      (v.lo.extadd_pairwise_u16().extadd_pairwise_u32() +
+        v.hi.extadd_pairwise_u16().extadd_pairwise_u32()).hsum()
+    _ =>
+      @graft.compile_error!("simd/vec::hsum_byte_vec: requires U8x16 or U8x32")
+  }
+}
+
+///|
+/// Exact widening Sum of Absolute Differences (`sum(|a[i] - b[i]|)`) across
+/// `U8x16` / `U8x32`.
+#graft.monomorph
+pub fn[V] sad_byte_vec(a : V, b : V) -> UInt32 {
+  #inline match V {
+    @simd.U8x16 =>
+      a.abs_diff(b).extadd_pairwise_u16().extadd_pairwise_u32().hsum()
+    @simd.U8x32 =>
+      (a.lo.abs_diff(b.lo).extadd_pairwise_u16().extadd_pairwise_u32() +
+        a.hi.abs_diff(b.hi).extadd_pairwise_u16().extadd_pairwise_u32()).hsum()
+    _ =>
+      @graft.compile_error!("simd/vec::sad_byte_vec: requires U8x16 or U8x32")
+  }
+}
+
+///|
+/// Exact widening byte dot product (`sum(a[i] * b[i])`) across `U8x16` / `U8x32`.
+#graft.monomorph
+pub fn[V] dot_byte_vec(a : V, b : V) -> UInt32 {
+  #inline match V {
+    @simd.U8x16 =>
+      (a.extmul_lo_u16(b).extadd_pairwise_u32() +
+        a.extmul_hi_u16(b).extadd_pairwise_u32()).hsum()
+    @simd.U8x32 => {
+      let lo_acc = a.lo.extmul_lo_u16(b.lo).extadd_pairwise_u32() +
+        a.lo.extmul_hi_u16(b.lo).extadd_pairwise_u32()
+      let hi_acc = a.hi.extmul_lo_u16(b.hi).extadd_pairwise_u32() +
+        a.hi.extmul_hi_u16(b.hi).extadd_pairwise_u32()
+      (lo_acc + hi_acc).hsum()
+    }
+    _ =>
+      @graft.compile_error!("simd/vec::dot_byte_vec: requires U8x16 or U8x32")
+  }
+}
+
+///|
+/// Branchless masked lane replacement `mask ? vals : base` across all 20
+/// SIMD vector types using `MaskOf[V]`.
+#graft.monomorph
+pub fn[V] masked_replace_vec(base : V, mask : MaskOf[V], vals : V) -> V {
+  #inline match V {
+    @simd.F32x4 => base.masked_replace(mask, vals)
+    @simd.F32x8 => base.masked_replace(mask, vals)
+    @simd.F64x2 => base.masked_replace(mask, vals)
+    @simd.F64x4 => base.masked_replace(mask, vals)
+    @simd.I8x16 => base.masked_replace(mask, vals)
+    @simd.I8x32 => base.masked_replace(mask, vals)
+    @simd.U8x16 => base.masked_replace(mask, vals)
+    @simd.U8x32 => base.masked_replace(mask, vals)
+    @simd.I16x8 => base.masked_replace(mask, vals)
+    @simd.I16x16 => base.masked_replace(mask, vals)
+    @simd.U16x8 => base.masked_replace(mask, vals)
+    @simd.U16x16 => base.masked_replace(mask, vals)
+    @simd.I32x4 => base.masked_replace(mask, vals)
+    @simd.I32x8 => base.masked_replace(mask, vals)
+    @simd.U32x4 => base.masked_replace(mask, vals)
+    @simd.U32x8 => base.masked_replace(mask, vals)
+    @simd.I64x2 => base.masked_replace(mask, vals)
+    @simd.I64x4 => base.masked_replace(mask, vals)
+    @simd.U64x2 => base.masked_replace(mask, vals)
+    @simd.U64x4 => base.masked_replace(mask, vals)
+    _ =>
+      @graft.compile_error!(
+        "simd/vec::masked_replace_vec: unsupported vector type",
+      )
+  }
+}
+
+///|
+/// Branchless masked lane addition `mask ? (base + other) : base` across all 20
+/// SIMD vector types using `MaskOf[V]`.
+#graft.monomorph
+pub fn[V] masked_add_vec(base : V, mask : MaskOf[V], other : V) -> V {
+  #inline match V {
+    @simd.F32x4 => base.masked_add(mask, other)
+    @simd.F32x8 => base.masked_add(mask, other)
+    @simd.F64x2 => base.masked_add(mask, other)
+    @simd.F64x4 => base.masked_add(mask, other)
+    @simd.I8x16 => base.masked_add(mask, other)
+    @simd.I8x32 => base.masked_add(mask, other)
+    @simd.U8x16 => base.masked_add(mask, other)
+    @simd.U8x32 => base.masked_add(mask, other)
+    @simd.I16x8 => base.masked_add(mask, other)
+    @simd.I16x16 => base.masked_add(mask, other)
+    @simd.U16x8 => base.masked_add(mask, other)
+    @simd.U16x16 => base.masked_add(mask, other)
+    @simd.I32x4 => base.masked_add(mask, other)
+    @simd.I32x8 => base.masked_add(mask, other)
+    @simd.U32x4 => base.masked_add(mask, other)
+    @simd.U32x8 => base.masked_add(mask, other)
+    @simd.I64x2 => base.masked_add(mask, other)
+    @simd.I64x4 => base.masked_add(mask, other)
+    @simd.U64x2 => base.masked_add(mask, other)
+    @simd.U64x4 => base.masked_add(mask, other)
+    _ =>
+      @graft.compile_error!("simd/vec::masked_add_vec: unsupported vector type")
+  }
+}

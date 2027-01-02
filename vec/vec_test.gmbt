@@ -1,0 +1,613 @@
+///|
+test "simd/vec: LaneOf, MaskOf, lane_count, zero_vec, splat_vec, and select_vec" {
+  // Lane counts across 128-bit and 256-bit vectors
+  assert_eq(@vec.lane_count[@simd.F32x4](), @vec.F32X4_LANES)
+  assert_eq(@vec.lane_count[@simd.F32x8](), @vec.F32X8_LANES)
+  assert_eq(@vec.lane_count[@simd.F64x2](), @vec.F64X2_LANES)
+  assert_eq(@vec.lane_count[@simd.F64x4](), @vec.F64X4_LANES)
+  assert_eq(@vec.lane_count[@simd.I8x16](), @vec.I8X16_LANES)
+  assert_eq(@vec.lane_count[@simd.I8x32](), @vec.I8X32_LANES)
+  assert_eq(@vec.lane_count[@simd.U8x16](), @vec.U8X16_LANES)
+  assert_eq(@vec.lane_count[@simd.U8x32](), @vec.U8X32_LANES)
+  assert_eq(@vec.lane_count[@simd.I16x8](), @vec.I16X8_LANES)
+  assert_eq(@vec.lane_count[@simd.I16x16](), @vec.I16X16_LANES)
+  assert_eq(@vec.lane_count[@simd.U16x8](), @vec.U16X8_LANES)
+  assert_eq(@vec.lane_count[@simd.U16x16](), @vec.U16X16_LANES)
+  assert_eq(@vec.lane_count[@simd.I32x4](), @vec.I32X4_LANES)
+  assert_eq(@vec.lane_count[@simd.I32x8](), @vec.I32X8_LANES)
+  assert_eq(@vec.lane_count[@simd.U32x4](), @vec.U32X4_LANES)
+  assert_eq(@vec.lane_count[@simd.U32x8](), @vec.U32X8_LANES)
+  assert_eq(@vec.lane_count[@simd.I64x2](), @vec.I64X2_LANES)
+  assert_eq(@vec.lane_count[@simd.I64x4](), @vec.I64X4_LANES)
+  assert_eq(@vec.lane_count[@simd.U64x2](), @vec.U64X2_LANES)
+  assert_eq(@vec.lane_count[@simd.U64x4](), @vec.U64X4_LANES)
+
+  // zero_vec + splat_vec
+  let zf4 : @simd.F32x4 = @vec.zero_vec[@simd.F32x4]()
+  let sf4 : @simd.F32x4 = @vec.splat_vec[@simd.F32x4](3.5F)
+  assert_eq(zf4.hsum(), 0.0F)
+  assert_eq(sf4.hsum(), 14.0F)
+
+  let si8 : @simd.I32x8 = @vec.splat_vec[@simd.I32x8](7)
+  assert_eq(@vec.hsum_vec(si8), 56)
+
+  // MaskOf + eq_vec + lt_vec + select_vec
+  let a = @simd.F32x4::new(1.0F, 5.0F, 3.0F, 7.0F)
+  let b = @simd.F32x4::new(2.0F, 4.0F, 3.0F, 8.0F)
+  let m_lt : @vec.MaskOf[@simd.F32x4] = @vec.lt_vec(a, b)
+  let m_eq : @vec.MaskOf[@simd.F32x4] = @vec.eq_vec(a, b)
+  assert_eq(m_lt.bitmask(), 0b1001U)
+  assert_eq(m_eq.bitmask(), 0b0100U)
+  let picked = @vec.select_vec(m_lt, a, b)
+  assert_eq(picked, @simd.F32x4::new(1.0F, 4.0F, 3.0F, 7.0F))
+
+  // 256-bit select_vec via MaskOf[I32x8]
+  let i8a = @simd.I32x8::from_halves(
+    @simd.I32x4::new(1, 10, 3, 20),
+    @simd.I32x4::new(5, 30, 7, 40),
+  )
+  let i8b = @simd.I32x8::splat(8)
+  let m8 : @vec.MaskOf[@simd.I32x8] = @vec.lt_vec(i8a, i8b)
+  let sel8 = @vec.select_vec(m8, i8a, i8b)
+  assert_eq(@vec.hmin_vec(sel8), 1)
+  assert_eq(@vec.hmax_vec(sel8), 8)
+}
+
+///|
+test "simd/vec: specialized dot_vec, sum_pair_vec, fma_reduce, and clamp_vec" {
+  // F32x4
+  let fa : @simd.F32x4 = @simd.F32x4::new(1.0F, 2.0F, 3.0F, 4.0F)
+  let fb : @simd.F32x4 = @simd.F32x4::new(2.0F, 3.0F, 4.0F, 5.0F)
+  let f4_one : @simd.F32x4 = @simd.F32x4::splat(1.0F)
+  let f4_lo : @simd.F32x4 = @simd.F32x4::splat(2.0F)
+  let f4_hi : @simd.F32x4 = @simd.F32x4::splat(3.0F)
+  let f4_dot : @vec.LaneOf[@simd.F32x4] = @vec.dot_vec(fa, fb)
+  assert_eq(f4_dot, fa.dot(fb))
+  assert_eq(@vec.sum_pair_vec(fa, fb), (fa + fb).hsum())
+  assert_eq(@vec.fma_reduce(fa, fb, f4_one), fa.mul_add(fb, f4_one).hsum())
+  assert_eq(@vec.clamp_vec(fa, f4_lo, f4_hi), fa.clamp(f4_lo, f4_hi))
+
+  // F32x8
+  let f8a : @simd.F32x8 = @simd.F32x8::new(
+    1.0F,
+    2.0F,
+    3.0F,
+    4.0F,
+    5.0F,
+    6.0F,
+    7.0F,
+    8.0F,
+  )
+  let f8b : @simd.F32x8 = @simd.F32x8::splat(0.5F)
+  let f8_one : @simd.F32x8 = @simd.F32x8::splat(1.0F)
+  let f8_lo : @simd.F32x8 = @simd.F32x8::splat(2.0F)
+  let f8_hi : @simd.F32x8 = @simd.F32x8::splat(6.0F)
+  assert_eq(@vec.dot_vec(f8a, f8b), 18.0F)
+  assert_eq(@vec.sum_pair_vec(f8a, f8b), 40.0F)
+  assert_eq(@vec.fma_reduce(f8a, f8b, f8_one), 26.0F)
+  assert_eq(@vec.clamp_vec(f8a, f8_lo, f8_hi).hsum(), 34.0F)
+
+  // F64x2 & F64x4
+  let d2a : @simd.F64x2 = @simd.F64x2::new(3.0, -4.0)
+  let d2b : @simd.F64x2 = @simd.F64x2::new(2.0, 5.0)
+  let d2_one : @simd.F64x2 = @simd.F64x2::splat(1.0)
+  assert_eq(@vec.dot_vec(d2a, d2b), -14.0)
+  assert_eq(@vec.fma_reduce(d2a, d2b, d2_one), -12.0)
+
+  let d4a : @simd.F64x4 = @simd.F64x4::new(1.0, 2.0, 3.0, 4.0)
+  let d4b : @simd.F64x4 = @simd.F64x4::new(4.0, 3.0, 2.0, 1.0)
+  let d4_half : @simd.F64x4 = @simd.F64x4::splat(0.5)
+  assert_eq(@vec.dot_vec(d4a, d4b), 20.0)
+  assert_eq(@vec.fma_reduce(d4a, d4b, d4_half), 22.0)
+
+  // I32x4, I32x8, U32x4, U32x8, I64x4
+  let i4a : @simd.I32x4 = @simd.I32x4::new(2, -3, 4, -5)
+  let i4b : @simd.I32x4 = @simd.I32x4::new(10, 10, 10, 10)
+  let i4_lo : @simd.I32x4 = @simd.I32x4::splat(-2)
+  let i4_hi : @simd.I32x4 = @simd.I32x4::splat(3)
+  assert_eq(@vec.dot_vec(i4a, i4b), -20)
+  assert_eq(@vec.sum_pair_vec(i4a, i4b), 38)
+  assert_eq(@vec.clamp_vec(i4a, i4_lo, i4_hi).hsum(), 1)
+
+  let i8a : @simd.I32x8 = @simd.I32x8::from_halves(
+    i4a,
+    @simd.I32x4::new(1, 1, 1, 1),
+  )
+  let i8b : @simd.I32x8 = @simd.I32x8::splat(2)
+  assert_eq(@vec.dot_vec(i8a, i8b), 4)
+
+  let u4a : @simd.U32x4 = @simd.U32x4::new(1U, 2U, 3U, 4U)
+  let u4b : @simd.U32x4 = @simd.U32x4::splat(3U)
+  assert_eq(@vec.dot_vec(u4a, u4b), 30U)
+
+  let u8a : @simd.U32x8 = @simd.U32x8::from_halves(
+    @simd.U32x4::new(1U, 2U, 3U, 4U),
+    @simd.U32x4::new(5U, 6U, 7U, 8U),
+  )
+  let u8b : @simd.U32x8 = @simd.U32x8::splat(2U)
+  assert_eq(@vec.dot_vec(u8a, u8b), 72U)
+
+  let q4a = @simd.I64x4::from_halves(
+    @simd.I64x2::new(1L, 2L),
+    @simd.I64x2::new(3L, 4L),
+  )
+  let q4b = @simd.I64x4::splat(5L)
+  assert_eq(@vec.dot_vec(q4a, q4b), 50L)
+
+  // U16x8, U16x16, and I16x16 reductions, comparisons, and dot products
+  let u16_8a = @simd.U16x8::new(1, 2, 3, 4, 5, 6, 7, 8)
+  let u16_8b = @simd.U16x8::splat(2)
+  assert_eq(@vec.hsum_vec(u16_8a), (36 : UInt16))
+  assert_eq(@vec.hmin_vec(u16_8a), (1 : UInt16))
+  assert_eq(@vec.hmax_vec(u16_8a), (8 : UInt16))
+  assert_eq(@vec.dot_vec(u16_8a, u16_8b), (72 : UInt16))
+  assert_eq(@vec.sum_pair_vec(u16_8a, u16_8b), (52 : UInt16))
+
+  let u16_16a = @simd.U16x16::from_halves(
+    u16_8a,
+    @simd.U16x8::new(9, 10, 11, 12, 13, 14, 15, 16),
+  )
+  let u16_16b = @simd.U16x16::splat(9)
+  assert_eq(@vec.hsum_vec(u16_16a), (136 : UInt16))
+  assert_eq(@vec.hmin_vec(u16_16a), (1 : UInt16))
+  assert_eq(@vec.hmax_vec(u16_16a), (16 : UInt16))
+  assert_eq(@vec.dot_vec(u16_16a, @simd.U16x16::splat(3)), (408 : UInt16))
+  assert_eq(@vec.sum_pair_vec(u16_16a, @simd.U16x16::splat(1)), (152 : UInt16))
+  let m_u16_16 : @vec.MaskOf[@simd.U16x16] = @vec.lt_vec(u16_16a, u16_16b)
+  assert_eq(m_u16_16.bitmask(), 0x00FFU)
+
+  let i16_16 = @simd.I16x16::from_halves(
+    @simd.I16x8::new(-12, -4, 0, 1, 2, 3, 4, 5),
+    @simd.I16x8::new(6, 7, 8, 9, 10, 11, 12, 20),
+  )
+  assert_eq(@vec.hmin_vec(i16_16), (-12 : Int16))
+  assert_eq(@vec.hmax_vec(i16_16), (20 : Int16))
+}
+
+///|
+test "simd/vec: U8x16 and U8x32 byte kernels (clamp, sat, hsum, SAD, dot)" {
+  let b16_a : @simd.U8x16 = @simd.U8x16::new(
+    b'\x01',
+    b'\x02',
+    b'\x03',
+    b'\x04',
+    b'\x05',
+    b'\x06',
+    b'\x07',
+    b'\x08',
+    b'\x09',
+    b'\x0A',
+    b'\x0B',
+    b'\x0C',
+    b'\x0D',
+    b'\x0E',
+    b'\x0F',
+    b'\x10',
+  )
+  let b16_b : @simd.U8x16 = @simd.U8x16::splat(b'\x02')
+  assert_eq(@vec.hsum_byte_vec(b16_a), 136U)
+  assert_eq(@vec.dot_byte_vec(b16_a, b16_b), 272U)
+  assert_eq(@vec.sad_byte_vec(b16_a, b16_b), 106U)
+
+  let hi16 : @simd.U8x16 = @simd.U8x16::splat(b'\xF5')
+  let sat_add = @vec.add_sat_byte_vec(hi16, @simd.U8x16::splat(b'\x20'))
+  assert_eq(sat_add.lane(0), b'\xFF')
+  assert_eq(sat_add.lane(15), b'\xFF')
+  let sat_sub = @vec.sub_sat_byte_vec(b16_a, @simd.U8x16::splat(b'\x05'))
+  assert_eq(sat_sub.lane(0), b'\x00')
+  assert_eq(sat_sub.lane(4), b'\x00')
+  assert_eq(sat_sub.lane(5), b'\x01')
+
+  let clamped16 = @vec.clamp_byte_vec(
+    b16_a,
+    @simd.U8x16::splat(b'\x04'),
+    @simd.U8x16::splat(b'\x0A'),
+  )
+  assert_eq(clamped16.lane(0), b'\x04')
+  assert_eq(clamped16.lane(3), b'\x04')
+  assert_eq(clamped16.lane(6), b'\x07')
+  assert_eq(clamped16.lane(15), b'\x0A')
+
+  let b32_a : @simd.U8x32 = @simd.U8x32::from_halves(
+    b16_a,
+    @simd.U8x16::splat(b'\x0A'),
+  )
+  let b32_b : @simd.U8x32 = @simd.U8x32::from_halves(
+    b16_b,
+    @simd.U8x16::splat(b'\x03'),
+  )
+  assert_eq(@vec.hsum_byte_vec(b32_a), 296U)
+  assert_eq(@vec.dot_byte_vec(b32_a, b32_b), 752U)
+  assert_eq(@vec.sad_byte_vec(b32_a, b32_b), 218U)
+  let clamped32 = @vec.clamp_byte_vec(
+    b32_a,
+    @simd.U8x32::splat(b'\x04'),
+    @simd.U8x32::splat(b'\x08'),
+  )
+  assert_eq(clamped32.lane(0), b'\x04')
+  assert_eq(clamped32.lane(20), b'\x08')
+}
+
+///|
+test "simd/vec: multi-chunk hot reduction loops" {
+  let f8_buf_a = @simd.F32Buf::make(24, 0.0F)
+  let f8_buf_b = @simd.F32Buf::make(24, 0.0F)
+  for i in 0..<24 {
+    f8_buf_a[i] = Float::from_int(i + 1)
+    f8_buf_b[i] = 2.0F
+  }
+  let mut f8_acc = 0.0F
+  for chunk in 0..<3 {
+    let off = chunk * @vec.F32X8_LANES
+    let va : @simd.F32x8 = f8_buf_a.load_x8(off)
+    let vb : @simd.F32x8 = f8_buf_b.load_x8(off)
+    f8_acc = f8_acc + @vec.dot_vec(va, vb)
+  }
+  assert_eq(f8_acc, 600.0F)
+
+  let i4_buf_a = @simd.I32Buf::make(16, 0)
+  let i4_buf_b = @simd.I32Buf::make(16, 0)
+  for i in 0..<16 {
+    i4_buf_a[i] = i - 8
+    i4_buf_b[i] = 3
+  }
+  let mut i4_acc = 0
+  for chunk in 0..<4 {
+    let off = chunk * @vec.I32X4_LANES
+    let va : @simd.I32x4 = i4_buf_a.load_x4(off)
+    let vb : @simd.I32x4 = i4_buf_b.load_x4(off)
+    i4_acc = i4_acc + @vec.dot_vec(va, vb)
+  }
+  assert_eq(i4_acc, -24)
+
+  let raw_a = FixedArray::makei(48, fn(i) { (i * 3).to_byte() })
+  let raw_b = FixedArray::makei(48, fn(i) { (i * 3 + 2).to_byte() })
+  let mut sad_acc = 0U
+  for chunk in 0..<3 {
+    let off = chunk * @vec.U8X16_LANES
+    let va : @simd.U8x16 = @simd.U8x16::load(raw_a, off)
+    let vb : @simd.U8x16 = @simd.U8x16::load(raw_b, off)
+    sad_acc = sad_acc + @vec.sad_byte_vec(va, vb)
+  }
+  assert_eq(sad_acc, 96U)
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) struct Particle {
+  x : Float
+  y : Float
+  z : Float
+  mass : Double
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) struct RgbaRow {
+  r : Byte
+  g : Byte
+  b : Byte
+  id : Int32
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) struct AudioFrame {
+  left : Int16
+  right : Int16
+  energy : UInt16
+  flags : Byte
+}
+
+///|
+test "simd/vec: const N Vec[T, N], ValidSimdWidth, MaskFor, WidenElem, and masked ops" {
+  // Compile-time hardware-validated lane counts across 128-bit and 256-bit widths
+  assert_eq(@vec.vec_lanes[Float, 4](), 4)
+  assert_eq(@vec.vec_lanes[Float, 8](), 8)
+  assert_eq(@vec.vec_lanes[Double, 2](), 2)
+  assert_eq(@vec.vec_lanes[Double, 4](), 4)
+  assert_eq(@vec.vec_lanes[Byte, 16](), 16)
+  assert_eq(@vec.vec_lanes[Byte, 32](), 32)
+  assert_eq(@vec.vec_lanes[Int32, 4](), 4)
+  assert_eq(@vec.vec_lanes[Int32, 8](), 8)
+  assert_eq(@vec.vec_lanes[UInt32, 4](), 4)
+  assert_eq(@vec.vec_lanes[Int64, 2](), 2)
+  assert_eq(@vec.vec_lanes[UInt64, 4](), 4)
+
+  // Typed Vec[Float, 4] arithmetic, mask, select, clamp, dot
+  let z4 : @vec.Vec[Float, 4] = @vec.vec_zero[Float, 4]()
+  let a4 : @vec.Vec[Float, 4] = @vec.vec_splat[Float, 4](2.5F)
+  let b4 : @vec.Vec[Float, 4] = @simd.F32x4::new(1.0F, 2.0F, 3.0F, 4.0F)
+  let sum4 = @vec.vec_add[Float, 4](a4, b4)
+  let diff4 = @vec.vec_sub[Float, 4](sum4, b4)
+  let prod4 = @vec.vec_mul[Float, 4](a4, b4)
+  assert_eq(@vec.vec_hsum[Float, 4](z4), 0.0F)
+  assert_eq(diff4, a4)
+  assert_eq(@vec.vec_hsum[Float, 4](prod4), 25.0F)
+  assert_eq(@vec.vec_dot[Float, 4](a4, b4), 25.0F)
+
+  let m4 : @vec.MaskFor[Float, 4] = @vec.vec_lt[Float, 4](b4, a4)
+  assert_eq(m4.bitmask(), 0b0011U)
+  let eq4 : @vec.MaskFor[Float, 4] = @vec.vec_eq[Float, 4](diff4, a4)
+  assert_true(eq4.all())
+  let sel4 : @vec.Vec[Float, 4] = @vec.vec_select[Float, 4](m4, a4, b4)
+  assert_eq(sel4, @simd.F32x4::new(2.5F, 2.5F, 3.0F, 4.0F))
+  let cl4 = @vec.vec_clamp[Float, 4](
+    b4,
+    @vec.vec_splat[Float, 4](2.0F),
+    @vec.vec_splat[Float, 4](3.0F),
+  )
+  assert_eq(@vec.vec_hsum[Float, 4](cl4), 10.0F)
+
+  // Typed Vec[Int32, 8] 256-bit path
+  let i8a : @vec.Vec[Int32, 8] = @vec.vec_splat[Int32, 8](3)
+  let i8b : @vec.Vec[Int32, 8] = @vec.vec_splat[Int32, 8](4)
+  assert_eq(@vec.vec_dot[Int32, 8](i8a, i8b), 96)
+
+  // Typed Vec[UInt16, 8] and Vec[UInt16, 16] paths (including vec_lt, vec_hsum, vec_dot)
+  let u16v8a : @vec.Vec[UInt16, 8] = @vec.vec_splat[UInt16, 8]((5 : UInt16))
+  let u16v8b : @vec.Vec[UInt16, 8] = @vec.vec_splat[UInt16, 8]((3 : UInt16))
+  assert_eq(@vec.vec_hsum[UInt16, 8](u16v8a), (40 : UInt16))
+  assert_eq(@vec.vec_dot[UInt16, 8](u16v8a, u16v8b), (120 : UInt16))
+
+  let u16v16a : @vec.Vec[UInt16, 16] = @simd.U16x16::from_halves(
+    @simd.U16x8::splat(2),
+    @simd.U16x8::splat(10),
+  )
+  let u16v16b : @vec.Vec[UInt16, 16] = @vec.vec_splat[UInt16, 16]((6 : UInt16))
+  let m_u16 : @vec.MaskFor[UInt16, 16] = @vec.vec_lt[UInt16, 16](
+    u16v16a,
+    u16v16b,
+  )
+  assert_eq(m_u16.bitmask(), 0x00FFU)
+  let sel_u16 = @vec.vec_select[UInt16, 16](m_u16, u16v16a, u16v16b)
+  assert_eq(@vec.vec_hsum[UInt16, 16](sel_u16), (64 : UInt16))
+  assert_eq(
+    @vec.vec_dot[UInt16, 16](u16v16a, @vec.vec_splat[UInt16, 16]((2 : UInt16))),
+    (192 : UInt16),
+  )
+
+  // WidenElem Match Type verification
+  let wf : @vec.WidenElem[Float] = 3.5
+  let wi : @vec.WidenElem[Int32] = 42L
+  let wb : @vec.WidenElem[Byte] = (255 : UInt16)
+  assert_eq(wf, 3.5)
+  assert_eq(wi, 42L)
+  assert_eq(wb, (255 : UInt16))
+
+  // Generic masked_replace_vec & masked_add_vec
+  let m_hi = @simd.Mask32x4::from_bitmask(0b1100U)
+  let rep = @vec.masked_replace_vec(b4, m_hi, @simd.F32x4::splat(10.0F))
+  assert_eq(rep, @simd.F32x4::new(1.0F, 2.0F, 10.0F, 10.0F))
+  let madd = @vec.masked_add_vec(b4, m_hi, @simd.F32x4::splat(10.0F))
+  assert_eq(madd, @simd.F32x4::new(1.0F, 2.0F, 13.0F, 14.0F))
+}
+
+///|
+test "simd/vec: ElemMask/ElemAccum projections, monomorph kernels, and FromStruct SoA batch kernels" {
+  // Direct Match Type projections + monomorph scalar/column kernels
+  let wf : Double = @vec.elem_to_accum(1.5F)
+  let wi : Int64 = @vec.elem_to_accum(7)
+  let wb : UInt32 = @vec.elem_to_accum(b'\x0A')
+  let wi16 : Int32 = @vec.elem_to_accum((-12 : Int16))
+  let wu16 : UInt32 = @vec.elem_to_accum((500 : UInt16))
+  assert_eq(wf, 1.5)
+  assert_eq(wi, 7L)
+  assert_eq(wb, 10U)
+  assert_eq(wi16, -12)
+  assert_eq(wu16, 500U)
+  assert_true(@vec.elem_zero_mask(0.0F).none())
+  assert_true(@vec.elem_zero_mask(0L).none())
+  assert_true(@vec.elem_zero_mask((0 : Int16)).none())
+  assert_true(@vec.elem_zero_mask((0 : UInt16)).none())
+
+  let fcol = [1.0F, 2.0F, 3.0F, 4.0F, 5.0F]
+  let fcol2 = [2.0F, 2.0F, 2.0F, 2.0F, 2.0F]
+  assert_eq(@vec.elem_col_sum(fcol), 15.0)
+  assert_eq(@vec.elem_col_dot(fcol, fcol2), 30.0)
+  assert_eq(@vec.elem_col_scale(fcol, 3.0F), [3.0F, 6.0F, 9.0F, 12.0F, 15.0F])
+  assert_eq(@vec.elem_col_add(fcol, fcol2), [3.0F, 4.0F, 5.0F, 6.0F, 7.0F])
+
+  // Int16 & UInt16 columnar kernels (> 8 elems to cover both SIMD loop & scalar tail)
+  let i16_a : Array[Int16] = [-10, 2, -3, 4, -5, 6, -7, 8, -9, 10, 11]
+  let i16_b : Array[Int16] = [2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3]
+  assert_eq(@vec.elem_col_sum(i16_a), 7)
+  assert_eq(@vec.elem_col_dot(i16_a, i16_b), 26)
+  let i16_scaled = @vec.elem_col_scale(i16_a, (3 : Int16))
+  assert_eq(i16_scaled[0], (-30 : Int16))
+  assert_eq(i16_scaled[10], (33 : Int16))
+  let i16_added = @vec.elem_col_add(i16_a, i16_b)
+  assert_eq(i16_added[0], (-8 : Int16))
+  assert_eq(i16_added[10], (14 : Int16))
+
+  let u16_a : Array[UInt16] = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110]
+  let u16_b : Array[UInt16] = [1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2]
+  assert_eq(@vec.elem_col_sum(u16_a), 660U)
+  assert_eq(@vec.elem_col_dot(u16_a, u16_b), 960U)
+  let u16_scaled = @vec.elem_col_scale(u16_a, (2 : UInt16))
+  assert_eq(u16_scaled[0], (20 : UInt16))
+  assert_eq(u16_scaled[10], (220 : UInt16))
+  let u16_added = @vec.elem_col_add(u16_a, u16_b)
+  assert_eq(u16_added[0], (11 : UInt16))
+  assert_eq(u16_added[10], (112 : UInt16))
+
+  // Wrapping byte column semantics across SIMD (>= 16) + scalar tail
+  let b_wrap_a : Array[Byte] = Array::make(17, b'\xC8')
+  let b_wrap_b : Array[Byte] = Array::make(17, b'\x64')
+  let b_wrap_sum = @vec.elem_col_add(b_wrap_a, b_wrap_b)
+  assert_eq(b_wrap_sum[0], b'\x2C')
+  assert_eq(b_wrap_sum[16], b'\x2C')
+  let b_wrap_scaled = @vec.elem_col_scale(b_wrap_a, b'\x02')
+  assert_eq(b_wrap_scaled[0], b'\x90')
+  assert_eq(b_wrap_scaled[16], b'\x90')
+
+  // RowMasks / RowAccum projections via AssocTrait
+  let sample_row : #(x : Float, n : Int32, tag : Byte) = #(
+    x = 1.0F,
+    n = 2,
+    tag = b'\x03',
+  )
+  let acc_row = @vec.row_to_accum[#(x : Float, n : Int32, tag : Byte)](
+    sample_row,
+  )
+  let #(x = wx, n = wn, tag = wt) = acc_row
+  assert_eq(wx, 1.0)
+  assert_eq(wn, 2L)
+  assert_eq(wt, 3U)
+  let masks = @vec.zero_masks_row[#(x : Float, n : Int32, tag : Byte)](
+    sample_row,
+  )
+  let #(x = mx, n = mn, tag = mt) = masks
+  assert_true(mx.none())
+  assert_true(mn.none())
+  assert_true(mt.none())
+
+  // FromStruct[T] + All[R, @simd.SimdLane] + SoaColumns over Particle
+  let ps : Array[Particle] = [
+    { x: 1.0F, y: 2.0F, z: 3.0F, mass: 10.0, },
+    { x: 4.0F, y: 5.0F, z: 6.0F, mass: 20.0, },
+    { x: 7.0F, y: 8.0F, z: 9.0F, mass: 30.0, },
+    { x: 10.0F, y: 11.0F, z: 12.0F, mass: 40.0, },
+    { x: 13.0F, y: 14.0F, z: 15.0F, mass: 50.0, },
+  ]
+  let qs : Array[Particle] = [
+    { x: 1.0F, y: 1.0F, z: 1.0F, mass: 2.0, },
+    { x: 1.0F, y: 1.0F, z: 1.0F, mass: 2.0, },
+    { x: 1.0F, y: 1.0F, z: 1.0F, mass: 2.0, },
+    { x: 1.0F, y: 1.0F, z: 1.0F, mass: 2.0, },
+    { x: 1.0F, y: 1.0F, z: 1.0F, mass: 2.0, },
+  ]
+  let cols = @vec.aos_to_soa_struct(ps)
+  assert_eq(@vec.soa_to_aos_struct[Particle](cols), ps)
+
+  let #(x = sx, y = sy, z = sz, mass = sm) = @vec.soa_sum_struct(ps)
+  assert_eq(sx, 35.0)
+  assert_eq(sy, 40.0)
+  assert_eq(sz, 45.0)
+  assert_eq(sm, 150.0)
+
+  let #(x = dx, y = dy, z = dz, mass = dm) = @vec.soa_dot_struct(ps, qs)
+  assert_eq(dx, 35.0)
+  assert_eq(dy, 40.0)
+  assert_eq(dz, 45.0)
+  assert_eq(dm, 300.0)
+
+  let scaled = @vec.soa_scale_struct(
+    ps,
+    #(x = 2.0F, y = 3.0F, z = 4.0F, mass = 0.5),
+  )
+  assert_eq(scaled[0], { x: 2.0F, y: 6.0F, z: 12.0F, mass: 5.0, })
+  assert_eq(scaled[4], { x: 26.0F, y: 42.0F, z: 60.0F, mass: 25.0, })
+
+  let added = @vec.soa_add_struct(ps, qs)
+  assert_eq(added[0], { x: 2.0F, y: 3.0F, z: 4.0F, mass: 12.0, })
+  assert_eq(added[4], { x: 14.0F, y: 15.0F, z: 16.0F, mass: 52.0, })
+
+  let #(x = p0x, mass = p0m, ..) = @vec.struct_to_accum(ps[0])
+  assert_eq(p0x, 1.0)
+  assert_eq(p0m, 10.0)
+
+  // Heterogeneous Byte + Int32 struct batch SIMD (covers U8x16 + I32x4 paths > 16 rows)
+  let px_batch : Array[RgbaRow] = []
+  for i in 0..<19 {
+    px_batch.push({ r: (i + 1).to_byte(), g: b'\x02', b: b'\x03', id: i + 1, })
+  }
+  let #(r = sr, g = sg, b = sb, id = sid) = @vec.soa_sum_struct(px_batch)
+  assert_eq(sr, 190U)
+  assert_eq(sg, 38U)
+  assert_eq(sb, 57U)
+  assert_eq(sid, 190L)
+
+  // Heterogeneous Int16 + UInt16 + Byte struct batch SIMD (> 16 rows)
+  let frames_a : Array[AudioFrame] = []
+  let frames_b : Array[AudioFrame] = []
+  for i in 0..<19 {
+    frames_a.push(
+      {
+        left: Int16::from_int(i - 9),
+        right: Int16::from_int(i + 1),
+        energy: (i * 10 + 5).to_uint16(),
+        flags: b'\x02',
+      },
+    )
+    frames_b.push(
+      {
+        left: (2 : Int16),
+        right: (-1 : Int16),
+        energy: (3 : UInt16),
+        flags: b'\x05',
+      },
+    )
+  }
+  let frame_cols = @vec.aos_to_soa_struct(frames_a)
+  assert_eq(@vec.soa_to_aos_struct[AudioFrame](frame_cols), frames_a)
+
+  let #(left = sl, right = sr16, energy = se, flags = sf) = @vec.soa_sum_struct(
+    frames_a,
+  )
+  assert_eq(sl, 0)
+  assert_eq(sr16, 190)
+  assert_eq(se, 1805U)
+  assert_eq(sf, 38U)
+
+  let #(left = dl, right = dr16, energy = de, flags = df) = @vec.soa_dot_struct(
+    frames_a,
+    frames_b,
+  )
+  assert_eq(dl, 0)
+  assert_eq(dr16, -190)
+  assert_eq(de, 5415U)
+  assert_eq(df, 190U)
+
+  let frames_scaled = @vec.soa_scale_struct(
+    frames_a,
+    #(
+      left = (2 : Int16),
+      right = (3 : Int16),
+      energy = (4 : UInt16),
+      flags = b'\x03',
+    ),
+  )
+  assert_eq(
+    frames_scaled[0],
+    {
+      left: (-18 : Int16),
+      right: (3 : Int16),
+      energy: (20 : UInt16),
+      flags: b'\x06',
+    },
+  )
+  assert_eq(
+    frames_scaled[18],
+    {
+      left: (18 : Int16),
+      right: (57 : Int16),
+      energy: (740 : UInt16),
+      flags: b'\x06',
+    },
+  )
+
+  let frames_added = @vec.soa_add_struct(frames_a, frames_b)
+  assert_eq(
+    frames_added[0],
+    {
+      left: (-7 : Int16),
+      right: (0 : Int16),
+      energy: (8 : UInt16),
+      flags: b'\x07',
+    },
+  )
+  assert_eq(
+    frames_added[18],
+    {
+      left: (11 : Int16),
+      right: (18 : Int16),
+      energy: (188 : UInt16),
+      flags: b'\x07',
+    },
+  )
+
+  let #(left = fl0, energy = fe0, ..) = @vec.struct_to_accum(frames_a[0])
+  assert_eq(fl0, -9)
+  assert_eq(fe0, 5U)
+}

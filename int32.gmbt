@@ -1,0 +1,249 @@
+///|
+/// Strongly typed 4-lane signed 32-bit vector backed by `V128`.
+#@simd_gen.vec128(
+  lane="Int32",
+  lanes=4,
+  prefix="i32x4",
+  kind="s",
+  mask="Mask32x4",
+  array_io=true,
+  bytes_view=true,
+  arith="add,sub,mul,neg",
+  bitwise=true,
+  shift=true,
+  rotate=true,
+  ops="abs,min,max,hmin,hmax,hsum",
+  masked="select_i32",
+)
+#valtype
+struct I32x4 {
+  raw : V128
+}
+
+///|
+/// Computes unsigned absolute difference `|self - other|` across 4 signed 32-bit lanes.
+pub fn I32x4::abs_diff(self : I32x4, other : I32x4) -> U32x4 {
+  { raw: @core_simd.i32x4_sub(self.max(other).raw, self.min(other).raw), }
+}
+
+///|
+/// Widening signed multiply of low 2 lanes `[0, 1]` into `I64x2`.
+pub fn I32x4::extmul_lo_i64(self : I32x4, other : I32x4) -> I64x2 {
+  { raw: @core_simd.i64x2_extmul_low_i32x4_s(self.raw, other.raw), }
+}
+
+///|
+/// Widening signed multiply of high 2 lanes `[2, 3]` into `I64x2`.
+pub fn I32x4::extmul_hi_i64(self : I32x4, other : I32x4) -> I64x2 {
+  { raw: @core_simd.i64x2_extmul_high_i32x4_s(self.raw, other.raw), }
+}
+
+///|
+/// Converts signed `Int32` lanes into `F32x4`.
+pub fn I32x4::to_f32(self : I32x4) -> F32x4 {
+  { raw: @core_simd.f32x4_convert_i32x4_s(self.raw), }
+}
+
+///|
+/// Converts low 2 signed `Int32` lanes `[0, 1]` into `F64x2`.
+pub fn I32x4::to_f64_lo(self : I32x4) -> F64x2 {
+  { raw: @core_simd.f64x2_convert_low_i32x4_s(self.raw), }
+}
+
+///|
+/// Converts high 2 signed `Int32` lanes `[2, 3]` into `F64x2`.
+pub fn I32x4::to_f64_hi(self : I32x4) -> F64x2 {
+  let hi = @core_simd.i8x16_shuffle(
+    self.raw,
+    self.raw,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+  )
+  { raw: @core_simd.f64x2_convert_low_i32x4_s(hi), }
+}
+
+///|
+/// Packs lanes `[0, 1]` of `lo` and lanes `[0, 1]` of `hi` into one `I32x4`.
+pub fn I32x4::combine_lo_pairs(lo : I32x4, hi : I32x4) -> I32x4 {
+  {
+    raw: @core_simd.i8x16_shuffle(
+      lo.raw,
+      hi.raw,
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+    ),
+  }
+}
+
+///|
+/// Saturating narrows `self` and `high` into signed `I16x8`.
+pub fn I32x4::narrow_i16(self : I32x4, high : I32x4) -> I16x8 {
+  { raw: @core_simd.i16x8_narrow_i32x4_s(self.raw, high.raw), }
+}
+
+///|
+/// Saturating narrows `self` and `high` into unsigned `U16x8`.
+pub fn I32x4::narrow_u16(self : I32x4, high : I32x4) -> U16x8 {
+  { raw: @core_simd.i16x8_narrow_i32x4_u(self.raw, high.raw), }
+}
+
+///|
+/// Sign-extends low 2 lanes `[0, 1]` into `I64x2`.
+pub fn I32x4::widen_lo_i64(self : I32x4) -> I64x2 {
+  { raw: @core_simd.i64x2_extend_low_i32x4_s(self.raw), }
+}
+
+///|
+/// Sign-extends high 2 lanes `[2, 3]` into `I64x2`.
+pub fn I32x4::widen_hi_i64(self : I32x4) -> I64x2 {
+  { raw: @core_simd.i64x2_extend_high_i32x4_s(self.raw), }
+}
+
+///|
+/// Strongly typed 4-lane unsigned 32-bit vector backed by `V128`.
+#@simd_gen.vec128(
+  lane="UInt32",
+  lanes=4,
+  prefix="i32x4",
+  kind="u",
+  mask="Mask32x4",
+  array_io=true,
+  bytes_view=true,
+  arith="add,sub,mul",
+  bitwise=true,
+  shift=true,
+  rotate=true,
+  ops="min,max,abs_diff_u,hmin,hmax,hsum",
+  masked="select_u32",
+)
+#valtype
+struct U32x4 {
+  raw : V128
+}
+
+///|
+/// Widening unsigned multiply of low 2 lanes `[0, 1]` into `U64x2`.
+pub fn U32x4::extmul_lo_u64(self : U32x4, other : U32x4) -> U64x2 {
+  { raw: @core_simd.i64x2_extmul_low_i32x4_u(self.raw, other.raw), }
+}
+
+///|
+/// Widening unsigned multiply of high 2 lanes `[2, 3]` into `U64x2`.
+pub fn U32x4::extmul_hi_u64(self : U32x4, other : U32x4) -> U64x2 {
+  { raw: @core_simd.i64x2_extmul_high_i32x4_u(self.raw, other.raw), }
+}
+
+///|
+/// Converts unsigned `UInt32` lanes into `F32x4`.
+pub fn U32x4::to_f32(self : U32x4) -> F32x4 {
+  { raw: @core_simd.f32x4_convert_i32x4_u(self.raw), }
+}
+
+///|
+/// Converts low 2 unsigned `UInt32` lanes `[0, 1]` into `F64x2`.
+pub fn U32x4::to_f64_lo(self : U32x4) -> F64x2 {
+  { raw: @core_simd.f64x2_convert_low_i32x4_u(self.raw), }
+}
+
+///|
+/// Converts high 2 unsigned `UInt32` lanes `[2, 3]` into `F64x2`.
+pub fn U32x4::to_f64_hi(self : U32x4) -> F64x2 {
+  let hi = @core_simd.i8x16_shuffle(
+    self.raw,
+    self.raw,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+  )
+  { raw: @core_simd.f64x2_convert_low_i32x4_u(hi), }
+}
+
+///|
+/// Packs lanes `[0, 1]` of `lo` and lanes `[0, 1]` of `hi` into one `U32x4`.
+pub fn U32x4::combine_lo_pairs(lo : U32x4, hi : U32x4) -> U32x4 {
+  {
+    raw: @core_simd.i8x16_shuffle(
+      lo.raw,
+      hi.raw,
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+    ),
+  }
+}
+
+///|
+/// Narrows two unsigned 32-bit vectors into `U16x8` using true unsigned saturation
+/// (values `>= 65535`, including `>= 0x8000_0000`, saturate to `65535`).
+pub fn U32x4::narrow_u16(self : U32x4, high : U32x4) -> U16x8 {
+  let max_u16 = U32x4::splat(65535U)
+  let lo = self.min(max_u16)
+  let hi = high.min(max_u16)
+  { raw: @core_simd.i16x8_narrow_i32x4_u(lo.raw, hi.raw), }
+}
+
+///|
+/// Zero-extends low 2 lanes `[0, 1]` into `U64x2`.
+pub fn U32x4::widen_lo_u64(self : U32x4) -> U64x2 {
+  { raw: @core_simd.i64x2_extend_low_i32x4_u(self.raw), }
+}
+
+///|
+/// Zero-extends high 2 lanes `[2, 3]` into `U64x2`.
+pub fn U32x4::widen_hi_u64(self : U32x4) -> U64x2 {
+  { raw: @core_simd.i64x2_extend_high_i32x4_u(self.raw), }
+}

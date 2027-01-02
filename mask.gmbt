@@ -1,0 +1,93 @@
+///|
+/// Lane mask for 16-lane 8-bit vectors (`U8x16` / `I8x16`). Each lane is all-ones or zero.
+#@simd_gen.mask128(
+  prefix="i8x16",
+  lanes=16,
+  selects="select_u8:U8x16,select_i8:I8x16",
+)
+#valtype
+struct Mask8x16 {
+  raw : V128
+}
+
+///|
+/// Lane mask for 8-lane 16-bit vectors (`I16x8` / `U16x8`).
+#@simd_gen.mask128(
+  prefix="i16x8",
+  lanes=8,
+  selects="select_i16:I16x8,select_u16:U16x8",
+)
+#valtype
+struct Mask16x8 {
+  raw : V128
+}
+
+///|
+/// Lane mask for 4-lane 32-bit vectors (`F32x4` / `I32x4` / `U32x4`).
+#@simd_gen.mask128(
+  prefix="i32x4",
+  lanes=4,
+  selects="select_f32:F32x4,select_i32:I32x4,select_u32:U32x4",
+)
+#valtype
+struct Mask32x4 {
+  raw : V128
+}
+
+///|
+/// Lane mask for 2-lane 64-bit vectors (`F64x2` / `I64x2` / `U64x2`).
+#@simd_gen.mask128(
+  prefix="i64x2",
+  lanes=2,
+  selects="select_f64:F64x2,select_i64:I64x2,select_u64:U64x2",
+)
+#valtype
+struct Mask64x2 {
+  raw : V128
+}
+
+///|
+/// Lane mask for 32-lane 8-bit vectors (`U8x32` / `I8x32`).
+#@simd_gen.mask256(
+  half="Mask8x16",
+  half_mask="0xFFFFU",
+  lanes=32,
+  selects="select_u8:U8x32",
+)
+#valtype
+pub struct Mask8x32 {
+  lo : Mask8x16
+  hi : Mask8x16
+}
+
+///|
+/// Lane mask for 16-lane 16-bit vectors (`I16x16` / `U16x16`).
+#@simd_gen.mask256(half="Mask16x8", half_mask="0xFFU", lanes=16,)
+#valtype
+pub struct Mask16x16 {
+  lo : Mask16x8
+  hi : Mask16x8
+}
+
+///|
+/// Lane mask for 8-lane 32-bit vectors (`F32x8` / `I32x8` / `U32x8`).
+#@simd_gen.mask256(
+  half="Mask32x4",
+  half_mask="0xFU",
+  lanes=8,
+  selects="select_f32:F32x8,select_i32:I32x8",
+)
+#valtype
+pub struct Mask32x8 {
+  lo : Mask32x4
+  hi : Mask32x4
+}
+
+///|
+/// Lane mask for 4-lane 64-bit vectors (`F64x4` / `I64x4` / `U64x4`).
+#@simd_gen.mask256(half="Mask64x2", half_mask="0x3U", lanes=4,)
+#valtype
+pub struct Mask64x4 {
+  lo : Mask64x2
+  hi : Mask64x2
+}
